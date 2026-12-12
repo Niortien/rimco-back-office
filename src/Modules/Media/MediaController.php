@@ -10,6 +10,7 @@ use App\Core\Http\ValidationException;
 use App\Core\View\View;
 use App\Modules\Sites\SiteRepository;
 use App\Modules\Users\User;
+use App\Shared\Enums\Permission;
 
 /**
  * Médiathèque du back-office : tableau des images (TanStack) et envoi avec barre de progression.
@@ -63,7 +64,7 @@ final class MediaController
             'sites' => $this->sites->all($user->visibleSiteIds()),
             'sharedFilter' => MediaRepository::SHARED,
             'canUpload' => $user->role->canManageMedia(),
-            'canShare' => $user->role->seesAllSites(),
+            'canShare' => $user->can(Permission::MediaShareGlobal),
         ]));
     }
 

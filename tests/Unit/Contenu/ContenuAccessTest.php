@@ -18,7 +18,7 @@ final class ContenuAccessTest extends TestCase
     #[Test]
     public function lAdministrateurVoitEtModifieTout(): void
     {
-        $admin = $this->user(Role::Admin, []);
+        $admin = $this->user(Role::SuperAdmin, []);
 
         self::assertTrue(ContenuAccess::canView($admin, self::GW));
         self::assertTrue(ContenuAccess::canEdit($admin, self::GW));
@@ -28,14 +28,14 @@ final class ContenuAccessTest extends TestCase
     #[Test]
     public function leResponsableModifieSeulementSesSites(): void
     {
-        $manager = $this->user(Role::Manager, [self::KIA]);
+        $manager = $this->user(Role::Marketeer, [self::KIA]);
 
         self::assertTrue(ContenuAccess::canEdit($manager, self::KIA));
         self::assertFalse(ContenuAccess::canView($manager, self::GW));
         self::assertFalse(ContenuAccess::canEdit($manager, self::GW));
         self::assertTrue(ContenuAccess::canCreate($manager));
         // Responsable sans site : ne peut rien créer
-        self::assertFalse(ContenuAccess::canCreate($this->user(Role::Manager, [])));
+        self::assertFalse(ContenuAccess::canCreate($this->user(Role::Marketeer, [])));
     }
 
     #[Test]
@@ -48,7 +48,7 @@ final class ContenuAccessTest extends TestCase
         self::assertFalse(ContenuAccess::canCreate($commercial));
         self::assertFalse(ContenuAccess::canView($commercial, self::GW));
         self::assertFalse(Role::Commercial->canEditContenu());
-        self::assertTrue(Role::Manager->canEditContenu());
+        self::assertTrue(Role::Marketeer->canEditContenu());
     }
 
     #[Test]

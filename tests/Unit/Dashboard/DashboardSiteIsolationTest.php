@@ -131,7 +131,7 @@ final class DashboardSiteIsolationTest extends TestCase
     #[Test]
     public function anAdminSeesEverySite(): void
     {
-        $data = $this->service->build($this->user(Role::Admin, []), null);
+        $data = $this->service->build($this->user(Role::SuperAdmin, []), null);
 
         self::assertGreaterThanOrEqual(7, $data->total);
         self::assertGreaterThanOrEqual(5, $data->nouveau);
@@ -141,11 +141,30 @@ final class DashboardSiteIsolationTest extends TestCase
     #[Test]
     public function twoSitesAddUpForAUserWhoSeesBoth(): void
     {
-        $data = $this->service->build($this->user(Role::Manager, [$this->siteA, $this->siteB]), null);
+        $data = $this->service->build($this->user(Role::Commercial, [$this->siteA, $this->siteB]), null);
 
         self::assertSame(7, $data->total);
         self::assertSame(5, $data->nouveau);
         self::assertSame(2, $data->siteCount);
         self::assertSame(2, $data->calendarCount);
+        self::assertTrue($data->showLeadDetails);
+    }
+
+    #[Test]
+    public function marketingRolesSeeTotalsButNoProspectNames(): void
+    {
+        foreach ([Role::Marketeer, Role::DirectionMarketing] as $role) {
+            $data = $this->service->build($this->user($role, [$this->siteA, $this->siteB]), null);
+
+            self::assertSame(7, $data->total, $role->value);
+            self::assertSame(5, $data->nouveau, $role->value);
+            self::assertFalse($data->showLeadDetails, $role->value);
+            self::assertSame([], $data->recentNew, $role->value);
+            self::assertSame(0, $data->calendarCount, $role->value);
+
+            foreach ($data->calendar as $day) {
+                self::assertSame([], $day['leads'], $role->value);
+            }
+        }
     }
 }

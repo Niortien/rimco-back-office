@@ -10,6 +10,8 @@ use App\Core\Http\Response;
 use App\Core\Http\ValidationException;
 use App\Core\Session\Session;
 use App\Core\View\View;
+use App\Modules\Audit\AuditAction;
+use App\Modules\Audit\AuditLog;
 use App\Modules\Media\Media;
 use App\Modules\Sites\Site;
 use App\Modules\Sites\SiteRepository;
@@ -34,6 +36,7 @@ final class CatalogueController
         private readonly SiteRepository $sites,
         private readonly Session $session,
         private readonly View $view,
+        private readonly AuditLog $audit,
     ) {}
 
     // ---- Liste -----------------------------------------------------------------------------------------------------
@@ -108,6 +111,8 @@ final class CatalogueController
             return $this->backWithErrors('/catalogue/marques/nouvelle', 'marque', $request, $exception);
         }
 
+        $this->audit->record($user->id, AuditAction::ConfigurationModifiee, 'marque', $id, contexte: ['operation' => 'creation']);
+
         $this->session->flash('success', 'Marque créée.');
 
         return Response::redirect('/catalogue?marque=' . $id);
@@ -131,6 +136,8 @@ final class CatalogueController
             return $this->backWithErrors('/catalogue/marques/' . $id, 'marque', $request, $exception);
         }
 
+        $this->audit->record($this->user($request)->id, AuditAction::ConfigurationModifiee, 'marque', $id, contexte: ['operation' => 'modification']);
+
         $this->session->flash('success', 'Marque enregistrée.');
 
         return Response::redirect('/catalogue');
@@ -145,6 +152,8 @@ final class CatalogueController
         } catch (HttpException $exception) {
             return $this->backWithMessage('/catalogue/marques/' . $id, $exception);
         }
+
+        $this->audit->record($this->user($request)->id, AuditAction::Suppression, 'marque', $id, contexte: ['nom' => $marque->nom]);
 
         $this->session->flash('success', sprintf('Marque « %s » supprimée.', $marque->nom));
 
@@ -245,6 +254,7 @@ final class CatalogueController
 
         try {
             $statut = $this->catalogue->changeStatut($this->user($request), $id, $request->all());
+            $this->audit->record($this->user($request)->id, AuditAction::PublicationModifiee, 'modele', $id, contexte: ['statut' => $statut->value]);
             $this->session->flash('success', match ($statut) {
                 StatutPublication::Publie => 'Modèle publié : il est visible sur les sites de la marque.',
                 StatutPublication::Brouillon => 'Modèle repassé en brouillon : il n\'est plus visible sur les sites.',
@@ -266,6 +276,8 @@ final class CatalogueController
         } catch (HttpException $exception) {
             return $this->backWithMessage('/catalogue/modeles/' . $id, $exception);
         }
+
+        $this->audit->record($this->user($request)->id, AuditAction::Suppression, 'modele', $id, contexte: ['nom' => $modele->nom]);
 
         $this->session->flash('success', sprintf('Brouillon « %s » supprimé.', $modele->nom));
 
@@ -363,6 +375,7 @@ final class CatalogueController
     public function deleteVersion(Request $request): Response
     {
         $version = $this->catalogue->deleteVersion($this->user($request), $request->uuidParam('id'));
+        $this->audit->record($this->user($request)->id, AuditAction::Suppression, 'version', $request->uuidParam('id'), contexte: ['nom' => $version->nom]);
         $this->session->flash('success', sprintf('Version « %s » supprimée.', $version->nom));
 
         return Response::redirect('/catalogue/modeles/' . $version->modeleId . '#versions');

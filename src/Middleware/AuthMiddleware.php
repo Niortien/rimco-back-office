@@ -18,6 +18,9 @@ use App\Modules\Users\UserRepository;
  */
 final class AuthMiddleware implements Middleware
 {
+    /** Pages accessibles tant que la double authentification obligatoire n'est pas configurée. */
+    private const array MFA_SETUP_PATHS = ['/compte/mfa', '/logout'];
+
     public function __construct(
         private readonly Session $session,
         private readonly UserRepository $users,
@@ -47,6 +50,15 @@ final class AuthMiddleware implements Middleware
             }
 
             return Response::redirect('/login');
+        }
+
+        // Rôle qui exige la double authentification et ne l'a pas encore : seule sa configuration est accessible.
+        if ($user->mustSetUpMfa() && !in_array($request->path, self::MFA_SETUP_PATHS, true)) {
+            if ($request->expectsJson()) {
+                throw HttpException::forbidden('Configure d\'abord la double authentification (Mon compte).');
+            }
+
+            return Response::redirect('/compte/mfa');
         }
 
         $this->view->share('currentUser', $user);

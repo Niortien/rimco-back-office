@@ -10,6 +10,8 @@ use App\Core\Http\Response;
 use App\Core\Http\ValidationException;
 use App\Core\Session\Session;
 use App\Core\View\View;
+use App\Modules\Audit\AuditAction;
+use App\Modules\Audit\AuditLog;
 use App\Modules\Media\Media;
 use App\Modules\Sites\Site;
 use App\Modules\Users\User;
@@ -31,6 +33,7 @@ final class ContenuController
         private readonly ContenuService $contenu,
         private readonly Session $session,
         private readonly View $view,
+        private readonly AuditLog $audit,
     ) {}
 
     // ---- Listes ------------------------------------------------------------------------------------------------------
@@ -172,6 +175,8 @@ final class ContenuController
             return $this->backWithMessage('/contenu/articles/' . $id, $exception);
         }
 
+        $this->audit->record($user->id, AuditAction::PublicationModifiee, 'article', $id, contexte: ['etat' => $etat->value]);
+
         $article = $this->contenu->findArticleForUser($user, $id);
         $this->session->flash('success', match ($etat) {
             EtatArticle::EnLigne => sprintf('Article publié : il est en ligne sur %s.', $article->siteNom),
@@ -193,6 +198,8 @@ final class ContenuController
         } catch (HttpException $exception) {
             return $this->backWithMessage('/contenu/articles/' . $id, $exception);
         }
+
+        $this->audit->record($this->user($request)->id, AuditAction::Suppression, 'article', $id, contexte: ['titre' => $article->titre]);
 
         $this->session->flash('success', sprintf('Brouillon « %s » supprimé.', $article->titre));
 
@@ -271,6 +278,8 @@ final class ContenuController
             return $this->backWithMessage('/contenu/pages/' . $id, $exception);
         }
 
+        $this->audit->record($this->user($request)->id, AuditAction::PublicationModifiee, 'page', $id, contexte: ['statut' => $statut->value]);
+
         $this->session->flash('success', match ($statut) {
             StatutPublication::Publie => 'Page publiée : elle est en ligne.',
             StatutPublication::Brouillon => 'Page repassée en brouillon : elle n\'est plus visible sur le site.',
@@ -289,6 +298,8 @@ final class ContenuController
         } catch (HttpException $exception) {
             return $this->backWithMessage('/contenu/pages/' . $id, $exception);
         }
+
+        $this->audit->record($this->user($request)->id, AuditAction::Suppression, 'page', $id, contexte: ['titre' => $page->titre]);
 
         $this->session->flash('success', sprintf('Brouillon « %s » supprimé.', $page->titre));
 

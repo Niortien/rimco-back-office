@@ -9,6 +9,7 @@ use App\Core\Http\ValidationException;
 use App\Core\Validation\Validator;
 use App\Modules\Sites\Site;
 use App\Modules\Users\User;
+use App\Shared\Enums\Permission;
 use App\Shared\Pagination;
 use App\Shared\Uuid;
 
@@ -34,7 +35,7 @@ final class MediaService
         $data = $this->validator->validate($input, MediaSchema::upload());
         $siteId = is_string($data['site']) ? $data['site'] : null;
 
-        if ($siteId === null ? !$user->role->seesAllSites() : !$user->canAccessSite($siteId)) {
+        if ($siteId === null ? !$user->can(Permission::MediaShareGlobal) : !$user->canAccessSite($siteId)) {
             throw new ValidationException(['site' => 'Choisis un site auquel tu as accès.']);
         }
 

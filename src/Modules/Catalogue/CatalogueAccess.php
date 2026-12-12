@@ -9,9 +9,11 @@ use App\Modules\Users\User;
 /**
  * Droits sur le catalogue, en un seul endroit (classe pure, testée dans tests/Unit/Catalogue) :
  *
- *   - ADMIN      : tout, y compris les marques et leurs liaisons aux sites ;
- *   - MANAGER    : crée et modifie modèles et versions des marques affichées par SES sites ;
- *   - COMMERCIAL : consulte (prix, fiches) les marques de ses sites, sans rien modifier.
+ *   - SUPER_ADMIN                     : tout, y compris les marques et leurs liaisons aux sites ;
+ *   - DIRECTION_MARKETING, MARKETEER  : créent et modifient modèles et versions des marques affichées par LEURS sites ;
+ *   - COMMERCIAL                      : consulte (prix, fiches) les marques de ses sites, sans rien modifier.
+ *
+ * Les droits viennent de App\Shared\Auth\Policy (permissions catalogue.edit, brands.manage).
  *
  * Une marque qu'aucun des sites de l'utilisateur n'affiche est « hors périmètre » : 404, comme les demandes.
  */

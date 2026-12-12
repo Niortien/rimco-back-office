@@ -51,7 +51,7 @@ final class EntretienSiteIsolationTest extends TestCase
         $this->siteA = $this->createSite('iso-atelier-a');
         $this->siteB = $this->createSite('iso-atelier-b');
         $this->commercialA = new User(Uuid::v7(), 'iso@rimco.test', 'Iso', Role::Commercial, [$this->siteA]);
-        $this->admin = new User(Uuid::v7(), 'iso-admin@rimco.test', 'Iso admin', Role::Admin, []);
+        $this->admin = new User(Uuid::v7(), 'iso-admin@rimco.test', 'Iso admin', Role::SuperAdmin, []);
 
         // Semaine du lundi 15 juin 2026 : A a deux rendez-vous (un confirmé, une demande), B un confirmé ; A un annulé.
         $this->ids['a-confirme'] = $this->createRdv($this->siteA, 'CONFIRME', '2026-06-16', '2026-06-17 09:00:00');

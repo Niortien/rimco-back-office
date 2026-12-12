@@ -19,7 +19,7 @@ final class EntretienAccessTest extends TestCase
     #[Test]
     public function lAdministrateurFaitToutEtSupprimeSeulementUnRendezVousAnnule(): void
     {
-        $admin = $this->user(Role::Admin, []);
+        $admin = $this->user(Role::SuperAdmin, []);
 
         self::assertTrue(EntretienAccess::canEdit($admin, self::GW));
         self::assertTrue(EntretienAccess::canCreate($admin));
@@ -33,15 +33,17 @@ final class EntretienAccessTest extends TestCase
     }
 
     #[Test]
-    public function leResponsableTravailleSurSesSitesSansSupprimer(): void
+    public function lesRolesMarketingNOntPasAccesALAtelier(): void
     {
-        $manager = $this->user(Role::Manager, [self::KIA]);
+        // Les rendez-vous contiennent les coordonnées des clients : aucun accès, même sur leurs propres sites.
+        foreach ([Role::Marketeer, Role::DirectionMarketing] as $role) {
+            $user = $this->user($role, [self::KIA]);
 
-        self::assertTrue(EntretienAccess::canEdit($manager, self::KIA));
-        self::assertFalse(EntretienAccess::canView($manager, self::GW));
-        self::assertFalse(EntretienAccess::canEdit($manager, self::GW));
-        self::assertFalse(EntretienAccess::canDelete($manager, self::KIA, StatutRendezVous::Annule));
-        self::assertFalse(EntretienAccess::canCreate($this->user(Role::Manager, [])));
+            self::assertFalse(EntretienAccess::canView($user, self::KIA), $role->value);
+            self::assertFalse(EntretienAccess::canEdit($user, self::KIA), $role->value);
+            self::assertFalse(EntretienAccess::canCreate($user), $role->value);
+            self::assertFalse(EntretienAccess::canDelete($user, self::KIA, StatutRendezVous::Annule), $role->value);
+        }
     }
 
     #[Test]

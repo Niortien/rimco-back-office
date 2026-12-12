@@ -54,5 +54,7 @@ final readonly class DashboardData
         public bool $isCurrentWeek,
         public array $calendar,
         public int $calendarCount,
+        /** Noms des prospects affichés (rôles qui traitent les demandes) ; sinon chiffres agrégés seulement. */
+        public bool $showLeadDetails = true,
     ) {}
 }

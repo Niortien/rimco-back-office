@@ -10,6 +10,8 @@ use App\Core\Http\Response;
 use App\Core\Http\ValidationException;
 use App\Core\Session\Session;
 use App\Core\View\View;
+use App\Modules\Audit\AuditAction;
+use App\Modules\Audit\AuditLog;
 use App\Modules\Leads\Lead;
 use App\Modules\Users\User;
 use App\Shared\Enums\StatutRendezVous;
@@ -30,6 +32,7 @@ final class EntretienController
         private readonly EntretienPlanning $planning,
         private readonly Session $session,
         private readonly View $view,
+        private readonly AuditLog $audit,
     ) {}
 
     /**
@@ -163,6 +166,8 @@ final class EntretienController
 
             return Response::redirect('/entretien/' . $id);
         }
+
+        $this->audit->record($this->user($request)->id, AuditAction::Suppression, 'rendez_vous', $id);
 
         $this->session->flash('success', sprintf('Rendez-vous de %s supprimé.', $rdv->nomComplet()));
 

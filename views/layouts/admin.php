@@ -13,6 +13,8 @@
 $active = static fn (string $prefix): string => $currentPath === $prefix || ($prefix !== '/' && str_starts_with($currentPath, $prefix . '/'))
     ? ' aria-current="page"'
     : '';
+// Menu selon les permissions du rôle (le serveur revérifie chaque page : masquer un lien ne protège rien).
+$can = static fn (App\Shared\Enums\Permission $p): bool => $currentUser->can($p);
 $initials = implode('', array_map(
     static fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)),
     array_slice(preg_split('/\s+/u', trim($currentUser->nom), -1, PREG_SPLIT_NO_EMPTY) ?: ['?'], 0, 2),
@@ -41,12 +43,12 @@ $initials = implode('', array_map(
     </a>
 
     <div class="ml-auto flex items-center gap-2 md:order-last md:ml-0">
-        <span class="hidden items-center gap-2 pr-1 text-right text-[0.8125rem] leading-tight xl:grid">
+        <a class="hidden items-center gap-2 pr-1 text-right text-[0.8125rem] leading-tight text-ink xl:grid" href="/compte" title="Mon compte">
             <span class="font-medium"><?= e($currentUser->nom) ?></span>
             <span class="text-muted"><?= e($currentUser->role->label()) ?></span>
-        </span>
+        </a>
         <span class="sr-only">Connecté : <?= e($currentUser->nom) ?>, <?= e($currentUser->role->label()) ?></span>
-        <span title="<?= e($currentUser->nom . ' · ' . $currentUser->role->label()) ?>" class="grid size-11 place-items-center rounded-full bg-graphite text-[0.9375rem] font-medium tracking-wide text-white" aria-hidden="true"><?= e($initials) ?></span>
+        <a href="/compte" title="Mon compte · <?= e($currentUser->nom . ' · ' . $currentUser->role->label()) ?>" aria-label="Mon compte" class="grid size-11 place-items-center rounded-full bg-graphite text-[0.9375rem] font-medium tracking-wide text-white hover:text-white"><?= e($initials) ?></a>
         <form class="m-0" method="post" action="/logout" data-loading-submit>
             <input type="hidden" name="_csrf" value="<?= e($csrfToken) ?>">
             <button type="submit" class="icon-btn [&:disabled>svg]:hidden" aria-label="Se déconnecter" title="Se déconnecter"><?= $view->partial('partials/icon', ['name' => 'logout', 'class' => 'size-5']) ?></button>
@@ -56,12 +58,24 @@ $initials = implode('', array_map(
     <nav class="order-last w-full overflow-x-auto rounded-full [scrollbar-width:none] bg-surface/60 p-1.5 shadow-card md:order-none md:ml-auto md:w-auto" aria-label="Navigation principale">
         <div class="flex min-w-max gap-1">
             <a class="nav-pill" href="/"<?= $active('/') ?>>Tableau de bord</a>
-            <a class="nav-pill" href="/leads"<?= $active('/leads') ?>>Demandes</a>
-            <a class="nav-pill gap-1.5" href="/entretien"<?= $active('/entretien') ?>><?= $view->partial('partials/icon', ['name' => 'sav', 'class' => 'hidden size-4 2xl:block']) ?>Entretien</a>
+            <?php if ($currentUser->role->canReadLeads()) : ?>
+                <a class="nav-pill" href="/leads"<?= $active('/leads') ?>>Demandes</a>
+            <?php endif ?>
+            <?php if ($can(App\Shared\Enums\Permission::EntretienManage)) : ?>
+                <a class="nav-pill gap-1.5" href="/entretien"<?= $active('/entretien') ?>><?= $view->partial('partials/icon', ['name' => 'sav', 'class' => 'hidden size-4 2xl:block']) ?>Entretien</a>
+            <?php endif ?>
             <a class="nav-pill gap-1.5" href="/catalogue"<?= $active('/catalogue') ?>><?= $view->partial('partials/icon', ['name' => 'catalogue', 'class' => 'hidden size-4 2xl:block']) ?>Catalogue</a>
             <a class="nav-pill gap-1.5" href="/contenu"<?= $active('/contenu') ?>><?= $view->partial('partials/icon', ['name' => 'contenu', 'class' => 'hidden size-4 2xl:block']) ?>Contenu</a>
-            <a class="nav-pill" href="/medias"<?= $active('/medias') ?>>Médiathèque</a>
-            <?php if ($currentUser->role->seesAllSites()) : ?>
+            <?php if ($can(App\Shared\Enums\Permission::MediaManage)) : ?>
+                <a class="nav-pill" href="/medias"<?= $active('/medias') ?>>Médiathèque</a>
+            <?php endif ?>
+            <?php if ($can(App\Shared\Enums\Permission::UsersManage)) : ?>
+                <a class="nav-pill" href="/utilisateurs"<?= $active('/utilisateurs') ?>>Utilisateurs</a>
+            <?php endif ?>
+            <?php if ($can(App\Shared\Enums\Permission::AuditRead)) : ?>
+                <a class="nav-pill" href="/audit"<?= $active('/audit') ?>>Journal</a>
+            <?php endif ?>
+            <?php if ($can(App\Shared\Enums\Permission::ApiDocsRead)) : ?>
                 <a class="nav-pill" href="/api-docs"<?= $active('/api-docs') ?>>API</a>
             <?php endif ?>
         </div>

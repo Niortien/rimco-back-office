@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Entretien;
 
 use App\Core\Database;
+use App\Shared\Enums\Role;
 use App\Shared\Enums\StatutRendezVous;
 use App\Shared\Enums\TypeIntervention;
 use App\Shared\Pagination;
@@ -293,13 +294,15 @@ final class RendezVousRepository
             return [];
         }
 
-        $sql = 'SELECT u.id, u.nom, u.role FROM users u WHERE u.actif = 1';
-        $params = [];
+        // Seuls les rôles qui gèrent l'atelier peuvent recevoir un rendez-vous (voir Policy).
+        $roles = self::assignableRoles();
+        $sql = 'SELECT u.id, u.nom, u.role FROM users u WHERE u.actif = 1 AND u.role IN (' . self::placeholders($roles) . ')';
+        $params = $roles;
 
         if ($siteIds !== null) {
-            $sql .= " AND (u.role = 'ADMIN' OR EXISTS (SELECT 1 FROM user_sites us WHERE us.user_id = u.id AND us.site_id IN ("
-                . implode(',', array_fill(0, count($siteIds), '?')) . ')))';
-            $params = $siteIds;
+            $sql .= ' AND (u.role = ? OR EXISTS (SELECT 1 FROM user_sites us WHERE us.user_id = u.id AND us.site_id IN ('
+                . self::placeholders($siteIds) . ')))';
+            $params = [...$params, Role::SuperAdmin->value, ...$siteIds];
         }
 
         return array_map(
@@ -310,11 +313,32 @@ final class RendezVousRepository
 
     public function userCanBeAssigned(string $userId, string $siteId): bool
     {
+        $roles = self::assignableRoles();
+
         return $this->db->fetchValue(
-            "SELECT 1 FROM users u WHERE u.id = ? AND u.actif = 1
-               AND (u.role = 'ADMIN' OR EXISTS (SELECT 1 FROM user_sites us WHERE us.user_id = u.id AND us.site_id = ?))",
-            [$userId, $siteId],
+            'SELECT 1 FROM users u WHERE u.id = ? AND u.actif = 1 AND u.role IN (' . self::placeholders($roles) . ')
+               AND (u.role = ? OR EXISTS (SELECT 1 FROM user_sites us WHERE us.user_id = u.id AND us.site_id = ?))',
+            [$userId, ...$roles, Role::SuperAdmin->value, $siteId],
         ) !== null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function assignableRoles(): array
+    {
+        return array_values(array_map(
+            static fn(Role $role): string => $role->value,
+            array_filter(Role::cases(), static fn(Role $role): bool => $role->canManageEntretien()),
+        ));
+    }
+
+    /**
+     * @param list<string> $values
+     */
+    private static function placeholders(array $values): string
+    {
+        return implode(',', array_fill(0, count($values), '?'));
     }
 
     public function userName(?string $userId): ?string

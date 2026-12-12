@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Users;
 
+use App\Shared\Enums\Permission;
 use App\Shared\Enums\Role;
 
 /**
@@ -12,7 +13,8 @@ use App\Shared\Enums\Role;
 final readonly class User
 {
     /**
-     * @param list<string> $siteIds sites attribués (ignorés pour un administrateur)
+     * @param list<string> $siteIds    sites attribués (ignorés pour un Super Admin)
+     * @param bool         $mfaEnabled double authentification (TOTP) activée sur le compte
      */
     public function __construct(
         public string $id,
@@ -20,6 +22,7 @@ final readonly class User
         public string $nom,
         public Role $role,
         public array $siteIds,
+        public bool $mfaEnabled = false,
     ) {}
 
     /**
@@ -34,7 +37,19 @@ final readonly class User
             nom: (string) $row['nom'],
             role: Role::from((string) $row['role']),
             siteIds: $siteIds,
+            mfaEnabled: ($row['mfa_enabled_at'] ?? null) !== null,
         );
+    }
+
+    public function can(Permission $permission): bool
+    {
+        return $this->role->allows($permission);
+    }
+
+    /** Le rôle exige la double authentification et elle n'est pas encore configurée. */
+    public function mustSetUpMfa(): bool
+    {
+        return $this->role->requiresMfa() && !$this->mfaEnabled;
     }
 
     /**

@@ -98,6 +98,13 @@ final class Database
     public function transaction(callable $callback): mixed
     {
         $pdo = $this->pdo();
+
+        // Déjà dans une transaction (appel imbriqué, ou test qui annule tout à la fin) : la transaction extérieure
+        // décide de valider ou d'annuler. Une exception remonte et annule l'ensemble.
+        if ($pdo->inTransaction()) {
+            return $callback();
+        }
+
         $pdo->beginTransaction();
 
         try {
@@ -106,11 +113,19 @@ final class Database
 
             return $result;
         } catch (Throwable $exception) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
+            self::rollBackIfActive($pdo);
 
             throw $exception;
+        }
+    }
+
+    /**
+     * Une erreur dans un COMMIT peut déjà avoir fermé la transaction : on n'annule que si elle est encore ouverte.
+     */
+    private static function rollBackIfActive(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
         }
     }
 

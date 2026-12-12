@@ -9,9 +9,11 @@ use App\Modules\Users\User;
 /**
  * Droits sur le contenu (articles, pages), en un seul endroit (classe pure, testée dans tests/Unit/Contenu) :
  *
- *   - ADMIN      : tout, sur tous les sites ;
- *   - MANAGER    : crée, modifie, publie, archive et supprime (brouillons) le contenu de SES sites ;
- *   - COMMERCIAL : consulte le contenu de ses sites (promotions en cours), sans rien modifier.
+ *   - SUPER_ADMIN                     : tout, sur tous les sites ;
+ *   - DIRECTION_MARKETING, MARKETEER  : créent, modifient, publient, archivent et suppriment (brouillons) le contenu de LEURS sites ;
+ *   - COMMERCIAL                      : consulte le contenu de ses sites (promotions en cours), sans rien modifier.
+ *
+ * Les droits viennent de App\Shared\Auth\Policy (permission content.edit).
  *
  * Un contenu d'un site que l'utilisateur ne voit pas est « hors périmètre » : 404, comme les demandes.
  */

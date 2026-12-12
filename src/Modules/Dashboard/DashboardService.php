@@ -154,6 +154,15 @@ final class DashboardService
 
         $conversion = $this->metrics->conversionRate($gagne, $total);
 
+        // Rôles marketing : aucune coordonnée de prospect, seulement les chiffres agrégés.
+        $showLeadDetails = $user->role->canReadLeads();
+
+        if (!$showLeadDetails) {
+            $recent = [];
+            $recentTimes = [];
+            $calendar = array_map(static fn(array $day): array => [...$day, 'leads' => []], $calendar);
+        }
+
         return new DashboardData(
             firstName: $this->metrics->firstName($user->nom),
             userName: $user->nom,
@@ -180,7 +189,8 @@ final class DashboardService
             nextWeekParam: $this->metrics->shiftWeek($monday, 1)->format('Y-m-d'),
             isCurrentWeek: $monday->format('Y-m-d') === $currentMonday->format('Y-m-d'),
             calendar: $calendar,
-            calendarCount: count($agenda),
+            calendarCount: $showLeadDetails ? count($agenda) : 0,
+            showLeadDetails: $showLeadDetails,
         );
     }
 }

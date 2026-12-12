@@ -258,6 +258,7 @@ $bigNumbers = [
     </section>
 
     <?php /* ---- Calendrier de la semaine : demandes avec une date souhaitée ---- */ ?>
+    <?php if ($data->showLeadDetails) : ?>
     <section class="card motion-safe:animate-rise md:col-span-2 xl:col-span-4 xl:p-8" id="calendrier" aria-labelledby="calendrier-titre">
         <div class="mb-5 flex items-center justify-between gap-3">
             <a class="icon-btn" href="/?semaine=<?= e($data->previousWeekParam) ?>#calendrier" aria-label="Semaine précédente"><?= $view->partial('partials/icon', ['name' => 'chevron-left', 'class' => 'size-5']) ?></a>
@@ -317,6 +318,8 @@ $bigNumbers = [
     </section>
 
     <?php /* ---- Par site : accordéon natif (details / summary), séparateurs en pointillés ---- */ ?>
+    <?php endif ?>
+
     <section class="card motion-safe:animate-rise md:col-span-2" aria-labelledby="par-site">
         <h2 id="par-site" class="mb-2">Par site</h2>
 
@@ -352,6 +355,7 @@ $bigNumbers = [
     </section>
 
     <?php /* ---- À traiter : les nouvelles demandes les plus récentes (carte sombre) ---- */ ?>
+    <?php if ($data->showLeadDetails) : ?>
     <section class="card-dark flex flex-col motion-safe:animate-rise md:col-span-2" aria-labelledby="a-traiter">
         <div class="mb-4 flex items-baseline justify-between gap-3">
             <h2 id="a-traiter" class="m-0">À traiter</h2>
@@ -392,6 +396,7 @@ $bigNumbers = [
             </p>
         <?php endif ?>
     </section>
+    <?php endif ?>
 </div>
 
 <script type="module" src="<?= e(asset('js/modules/dashboard-calendar.js')) ?>"></script>

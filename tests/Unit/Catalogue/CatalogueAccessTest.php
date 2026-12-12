@@ -24,7 +24,7 @@ final class CatalogueAccessTest extends TestCase
     #[Test]
     public function lAdministrateurPeutToutFaireMemeSurUneMarqueSansSite(): void
     {
-        $admin = $this->user(Role::Admin, []);
+        $admin = $this->user(Role::SuperAdmin, []);
         $orpheline = $this->marque([]);
 
         self::assertTrue(CatalogueAccess::canView($admin, $orpheline));
@@ -35,7 +35,7 @@ final class CatalogueAccessTest extends TestCase
     #[Test]
     public function leResponsableModifieLesModelesDesMarquesDeSesSitesSeulement(): void
     {
-        $manager = $this->user(Role::Manager, [self::SITE_KIA]);
+        $manager = $this->user(Role::Marketeer, [self::SITE_KIA]);
 
         self::assertTrue(CatalogueAccess::canEditModeles($manager, $this->marque([self::SITE_KIA, self::SITE_GROUPE])));
         self::assertFalse(CatalogueAccess::canView($manager, $this->marque([self::SITE_GW])));
@@ -59,8 +59,8 @@ final class CatalogueAccessTest extends TestCase
     #[Test]
     public function unUtilisateurSansSiteNeVoitAucuneMarque(): void
     {
-        self::assertFalse(CatalogueAccess::canView($this->user(Role::Manager, []), $this->marque([self::SITE_KIA])));
-        self::assertFalse(CatalogueAccess::canView($this->user(Role::Manager, [self::SITE_KIA]), $this->marque([])));
+        self::assertFalse(CatalogueAccess::canView($this->user(Role::Marketeer, []), $this->marque([self::SITE_KIA])));
+        self::assertFalse(CatalogueAccess::canView($this->user(Role::Marketeer, [self::SITE_KIA]), $this->marque([])));
     }
 
     #[Test]
@@ -68,8 +68,8 @@ final class CatalogueAccessTest extends TestCase
     {
         $marque = $this->marque([self::SITE_KIA, self::SITE_GROUPE]);
 
-        self::assertSame([self::SITE_KIA, self::SITE_GROUPE], CatalogueAccess::imageSiteIds($this->user(Role::Admin, []), $marque));
-        self::assertSame([self::SITE_KIA], CatalogueAccess::imageSiteIds($this->user(Role::Manager, [self::SITE_KIA, self::SITE_GW]), $marque));
+        self::assertSame([self::SITE_KIA, self::SITE_GROUPE], CatalogueAccess::imageSiteIds($this->user(Role::SuperAdmin, []), $marque));
+        self::assertSame([self::SITE_KIA], CatalogueAccess::imageSiteIds($this->user(Role::Marketeer, [self::SITE_KIA, self::SITE_GW]), $marque));
     }
 
     /**

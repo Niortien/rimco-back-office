@@ -15,6 +15,10 @@ final class AuthService
 {
     public const string SESSION_KEY = 'user_id';
     public const string PASSWORD_FINGERPRINT_KEY = 'user_pwd_fp';
+    /** Connexion en attente du code de double authentification : [id, empreinte, horodatage]. */
+    public const string MFA_PENDING_KEY = 'mfa_pending';
+    /** Délai pour saisir le code après le mot de passe. */
+    public const int MFA_PENDING_TTL = 300;
 
     /** Coût bcrypt : chaque +1 double le temps de calcul. 12 ≈ 0,2 s par vérification. */
     private const array BCRYPT_OPTIONS = ['cost' => 12];
@@ -25,11 +29,15 @@ final class AuthService
         private readonly SiteRepository $sites,
         private readonly Session $session,
         private readonly Validator $validator,
+        private readonly MfaService $mfa,
     ) {}
 
     /**
      * Vérifie les identifiants et ouvre la session. Retourne null si l'e-mail ou le mot de passe est faux,
      * sans dire lequel des deux (évite de révéler quels e-mails existent).
+     *
+     * Si le compte a la double authentification, la session n'est PAS ouverte : la connexion attend le code
+     * (User::$mfaEnabled est vrai, voir completeMfa()).
      *
      * @param array<string, mixed> $input
      */
@@ -53,13 +61,122 @@ final class AuthService
             $this->users->updatePasswordHash($credentials['id'], $currentHash);
         }
 
-        $this->session->regenerate();
-        $this->session->set(self::SESSION_KEY, $credentials['id']);
-        // Empreinte du mot de passe au moment de la connexion : s'il change, toutes les sessions ouvertes tombent.
-        $this->session->set(self::PASSWORD_FINGERPRINT_KEY, self::fingerprint($currentHash));
-        $this->users->touchLastLogin($credentials['id']);
+        $user = $this->users->findActiveById($credentials['id']);
 
-        return $this->users->findActiveById($credentials['id']);
+        if ($user === null) {
+            return null;
+        }
+
+        $this->session->regenerate();
+
+        if ($user->mfaEnabled) {
+            $this->session->remove(self::SESSION_KEY);
+            $this->session->set(self::MFA_PENDING_KEY, [$user->id, self::fingerprint($currentHash), time()]);
+
+            return $user;
+        }
+
+        $this->openSession($user->id, $currentHash);
+
+        return $user;
+    }
+
+    /**
+     * Compte qui a donné son mot de passe et doit encore saisir son code (null si rien en attente ou délai dépassé).
+     */
+    public function pendingMfaUserId(): ?string
+    {
+        $pending = $this->session->get(self::MFA_PENDING_KEY);
+
+        if (!is_array($pending) || !is_string($pending[0] ?? null) || !is_int($pending[2] ?? null)) {
+            return null;
+        }
+
+        if (time() - $pending[2] > self::MFA_PENDING_TTL) {
+            $this->session->remove(self::MFA_PENDING_KEY);
+
+            return null;
+        }
+
+        return $pending[0];
+    }
+
+    public function cancelPendingMfa(): void
+    {
+        $this->session->remove(self::MFA_PENDING_KEY);
+    }
+
+    /**
+     * Deuxième étape : vérifie le code et ouvre la session. Null si le code est faux ou si rien n'est en attente.
+     */
+    public function completeMfa(string $code): ?User
+    {
+        $userId = $this->pendingMfaUserId();
+        $pending = $this->session->get(self::MFA_PENDING_KEY);
+        $hash = $userId === null ? null : $this->users->passwordHash($userId);
+
+        // Mot de passe changé entre les deux étapes : on recommence depuis le début.
+        if ($userId === null || $hash === null || !is_array($pending) || !hash_equals(self::fingerprint($hash), (string) ($pending[1] ?? ''))) {
+            $this->cancelPendingMfa();
+
+            return null;
+        }
+
+        if (!$this->mfa->verifyLogin($userId, $code)) {
+            return null;
+        }
+
+        $this->session->regenerate();
+        $this->cancelPendingMfa();
+        $this->openSession($userId, $hash);
+
+        return $this->users->findActiveById($userId);
+    }
+
+    /**
+     * Change le mot de passe d'un compte (invitation, réinitialisation, « Mon compte »). Valide la règle commune
+     * et la confirmation. Les autres sessions ouvertes de ce compte tombent (empreinte différente).
+     *
+     * @param array<string, mixed> $input password, password_confirmation
+     */
+    public function setPassword(string $userId, array $input): void
+    {
+        $data = $this->validator->validate($input, UserSchema::newPassword());
+
+        if (!hash_equals((string) $data['password'], (string) $data['password_confirmation'])) {
+            throw new ValidationException(['password_confirmation' => 'Les deux mots de passe ne sont pas identiques.']);
+        }
+
+        self::assertBcryptLength((string) $data['password']);
+        $this->users->updatePasswordHash($userId, self::hash((string) $data['password']));
+    }
+
+    /**
+     * Après un changement de mot de passe par la personne connectée : garde SA session ouverte.
+     */
+    public function refreshFingerprint(string $userId): void
+    {
+        $hash = $this->users->passwordHash($userId);
+
+        if ($hash !== null) {
+            $this->session->regenerate();
+            $this->session->set(self::PASSWORD_FINGERPRINT_KEY, self::fingerprint($hash));
+        }
+    }
+
+    public function passwordMatches(string $userId, string $password): bool
+    {
+        $hash = $this->users->passwordHash($userId);
+
+        return $hash !== null && password_verify($password, $hash);
+    }
+
+    private function openSession(string $userId, string $passwordHash): void
+    {
+        $this->session->set(self::SESSION_KEY, $userId);
+        // Empreinte du mot de passe au moment de la connexion : s'il change, toutes les sessions ouvertes tombent.
+        $this->session->set(self::PASSWORD_FINGERPRINT_KEY, self::fingerprint($passwordHash));
+        $this->users->touchLastLogin($userId);
     }
 
     /**

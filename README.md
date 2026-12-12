@@ -92,6 +92,21 @@ et que sa date de fin (promotion, événement) ne l'est pas. Brouillon, archivé
 Réponses : `{ "data": …, "meta": {…}, "timestamp": "…" }` ;
 erreurs : `{ "statusCode": 422, "message": "…", "error": { "code": "VALIDATION_FAILED", "details": { "fields": {…} } } }`.
 
+## Rôles, droits et sécurité des comptes
+
+| Rôle | Ce qu'il fait | Coordonnées des prospects |
+|---|---|---|
+| Super Admin | Plateforme, marques, utilisateurs, journal d'audit, API. Tous les sites. Double authentification obligatoire. | Oui |
+| Direction Marketing | Contenus, catalogue, médias de ses sites ; chiffres agrégés. | Non |
+| Marketeur | Contenus, catalogue, médias de ses sites ; chiffres agrégés. | Non |
+| Commercial | Demandes et rendez-vous d'atelier de ses sites. | Oui |
+
+- La matrice des droits est dans `src/Shared/Auth/Policy.php` (une seule source), testée case par case (`tests/Unit/Auth/PolicyTest.php`).
+- Chaque page sensible déclare sa permission (`CanMiddleware`, `routes/admin.php`) et les services la revérifient : masquer un lien ne protège rien.
+- Comptes créés par invitation (`/utilisateurs/inviter`) : lien à usage unique (72 h) affiché une fois au Super Admin, à transmettre par un canal sûr. Mot de passe oublié : lien de réinitialisation (2 h) créé par un Super Admin.
+- Double authentification TOTP (RFC 6238), secret chiffré avec `APP_KEY`, 8 codes de secours hachés.
+- Journal d'audit en ajout seul (`/audit`) : connexions, rôles, accès refusés, publications, suppressions, configuration. Jamais de mot de passe, jeton, secret, e-mail ni téléphone.
+
 ## Déploiement
 
 - La racine web du serveur doit être **`public/`** (jamais la racine du projet ; si c'est le cas par erreur, le `.htaccess`

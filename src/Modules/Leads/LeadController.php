@@ -10,6 +10,8 @@ use App\Core\Http\Response;
 use App\Core\Http\ValidationException;
 use App\Core\Session\Session;
 use App\Core\View\View;
+use App\Modules\Audit\AuditAction;
+use App\Modules\Audit\AuditLog;
 use App\Modules\Entretien\EntretienAccess;
 use App\Modules\Entretien\EntretienService;
 use App\Modules\Sites\SiteRepository;
@@ -28,6 +30,7 @@ final class LeadController
         private readonly SiteRepository $sites,
         private readonly Session $session,
         private readonly View $view,
+        private readonly AuditLog $audit,
     ) {}
 
     /**
@@ -97,6 +100,10 @@ final class LeadController
 
         try {
             $this->leads->changeStatut($this->user($request), $id, $request->all());
+            $statut = $request->input('statut');
+            $this->audit->record($this->user($request)->id, AuditAction::StatutDemandeModifie, 'lead', $id, contexte: [
+                'statut' => is_string($statut) ? $statut : null,
+            ]);
             $this->session->flash('success', 'Statut mis à jour.');
         } catch (HttpException $exception) {
             // Une demande introuvable reste une vraie 404 ; le reste s'affiche en message sur la page.

@@ -9,6 +9,7 @@ use App\Core\Http\Request;
 use App\Core\Http\Response;
 use App\Core\View\View;
 use App\Modules\Users\User;
+use App\Shared\Enums\Permission;
 use RuntimeException;
 
 /**
@@ -53,7 +54,7 @@ final class ApiDocsController
         /** @var User $user */
         $user = $request->attribute('user');
 
-        if (!$user->role->seesAllSites()) {
+        if (!$user->can(Permission::ApiDocsRead)) {
             throw HttpException::forbidden('La documentation de l\'API est réservée aux administrateurs.');
         }
     }

@@ -12,7 +12,7 @@ declare(strict_types=1);
  *       → affiche une nouvelle APP_KEY à copier dans .env (n'écrit rien)
  *   php bin/console.php site:create <code> <nom> <domaine>
  *   php bin/console.php site:rotate-key <code>
- *   php bin/console.php user:create <email> <nom> <ADMIN|MANAGER|COMMERCIAL> [code-site,code-site]
+ *   php bin/console.php user:create <email> <nom> <SUPER_ADMIN|DIRECTION_MARKETING|MARKETEER|COMMERCIAL> [code-site,code-site]
  *       → le mot de passe est demandé ensuite (ou lu depuis l'entrée standard)
  *   php bin/console.php user:password <email>
  *       → change le mot de passe d'un compte (demandé ensuite)
@@ -215,7 +215,7 @@ try {
 
         default:
             $out('Commandes : migrate | migrate:rollback | key:generate | site:create <code> <nom> <domaine> | site:rotate-key <code> '
-                . '| user:create <email> <nom> <ADMIN|MANAGER|COMMERCIAL> [sites] | user:password <email> '
+                . '| user:create <email> <nom> <SUPER_ADMIN|DIRECTION_MARKETING|MARKETEER|COMMERCIAL> [sites] | user:password <email> '
                 . '| demo:seed | demo:purge | catalogue:seed | contenu:seed | entretien:seed '
                 . '| db:backup | db:restore <fichier> <base-cible> | db:test-setup');
     }

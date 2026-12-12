@@ -3,38 +3,66 @@
 declare(strict_types=1);
 
 use App\Core\Routing\Router;
+use App\Middleware\AuditContextMiddleware;
 use App\Middleware\AuthMiddleware;
+use App\Middleware\CanMiddleware;
 use App\Middleware\CsrfMiddleware;
 use App\Middleware\RateLimitMiddleware;
 use App\Middleware\SessionMiddleware;
 use App\Modules\ApiDocs\ApiDocsController;
+use App\Modules\Audit\AuditController;
 use App\Modules\Catalogue\CatalogueController;
 use App\Modules\Contenu\ContenuController;
 use App\Modules\Dashboard\DashboardController;
 use App\Modules\Entretien\EntretienController;
 use App\Modules\Leads\LeadController;
 use App\Modules\Media\MediaController;
+use App\Modules\Users\AccountController;
 use App\Modules\Users\AuthController;
+use App\Modules\Users\InvitationController;
+use App\Modules\Users\UserAdminController;
 use App\Shared\Uuid;
 
 /*
- * Écrans du back-office. Ordre des middlewares : session → CSRF → authentification.
+ * Écrans du back-office. Ordre des middlewares : contexte d'audit → session → CSRF → authentification → permission.
+ * CanMiddleware vérifie la permission côté serveur avant le contrôleur ; les services la revérifient (défense en profondeur).
  */
-return static function (Router $router): void {
-    $router->group('', [SessionMiddleware::class, CsrfMiddleware::class], static function (Router $web): void {
+$can = static fn(string ...$permissions): string => CanMiddleware::class . ':' . implode(',', $permissions);
+
+return static function (Router $router) use ($can): void {
+    $router->group('', [AuditContextMiddleware::class, SessionMiddleware::class, CsrfMiddleware::class], static function (Router $web) use ($can): void {
+        $token = '{token:[a-fA-F0-9]{64}}';
         $web->get('/login', [AuthController::class, 'showLogin']);
         $web->post('/login', [AuthController::class, 'login'], [RateLimitMiddleware::class . ':login']);
+        $web->get('/login/mfa', [AuthController::class, 'showMfa']);
+        $web->post('/login/mfa', [AuthController::class, 'verifyMfa'], [RateLimitMiddleware::class . ':login']);
 
-        $web->group('', [AuthMiddleware::class], static function (Router $admin): void {
+        // Liens à usage unique (invitation, réinitialisation) : le jeton passe en session puis disparaît de l'adresse
+        $web->get('/invitation/' . $token, [InvitationController::class, 'captureInvitation'], [RateLimitMiddleware::class . ':login']);
+        $web->get('/invitation', [InvitationController::class, 'showInvitation']);
+        $web->post('/invitation', [InvitationController::class, 'acceptInvitation'], [RateLimitMiddleware::class . ':login']);
+        $web->get('/reinitialisation/' . $token, [InvitationController::class, 'captureReset'], [RateLimitMiddleware::class . ':login']);
+        $web->get('/mot-de-passe/nouveau', [InvitationController::class, 'showReset']);
+        $web->post('/mot-de-passe/nouveau', [InvitationController::class, 'acceptReset'], [RateLimitMiddleware::class . ':login']);
+
+        $web->group('', [AuthMiddleware::class], static function (Router $admin) use ($can): void {
             $admin->get('/', [DashboardController::class, 'index']);
             $admin->post('/logout', [AuthController::class, 'logout']);
 
-            $admin->get('/leads', [LeadController::class, 'index']);
-            $admin->get('/leads/{id:' . Uuid::ROUTE . '}', [LeadController::class, 'show']);
-            $admin->post('/leads/{id:' . Uuid::ROUTE . '}/statut', [LeadController::class, 'changeStatut']);
+            // Mon compte (accessible à tous ; /compte/mfa reste ouvert tant que la double authentification obligatoire manque)
+            $admin->get('/compte', [AccountController::class, 'show']);
+            $admin->post('/compte/mot-de-passe', [AccountController::class, 'changePassword'], [RateLimitMiddleware::class . ':login']);
+            $admin->get('/compte/mfa', [AccountController::class, 'showMfa']);
+            $admin->post('/compte/mfa', [AccountController::class, 'confirmMfa'], [RateLimitMiddleware::class . ':login']);
 
-            $admin->get('/medias', [MediaController::class, 'index']);
-            $admin->post('/medias', [MediaController::class, 'upload']);
+            // Demandes : coordonnées des prospects, réservées aux rôles qui les traitent
+            $leads = $can('leads.read_all', 'leads.read_assigned');
+            $admin->get('/leads', [LeadController::class, 'index'], [$leads]);
+            $admin->get('/leads/{id:' . Uuid::ROUTE . '}', [LeadController::class, 'show'], [$leads]);
+            $admin->post('/leads/{id:' . Uuid::ROUTE . '}/statut', [LeadController::class, 'changeStatut'], [$can('leads.update')]);
+
+            $admin->get('/medias', [MediaController::class, 'index'], [$can('media.manage')]);
+            $admin->post('/medias', [MediaController::class, 'upload'], [$can('media.manage')]);
 
             // Catalogue : lecture pour tous ; modèles et versions pour ADMIN/MANAGER ; marques pour ADMIN (vérifié par le service)
             $id = '{id:' . Uuid::ROUTE . '}';
@@ -77,16 +105,34 @@ return static function (Router $router): void {
             $admin->post('/contenu/pages/' . $id . '/statut', [ContenuController::class, 'changePageStatut']);
             $admin->post('/contenu/pages/' . $id . '/supprimer', [ContenuController::class, 'deletePage']);
 
-            // Entretien (rendez-vous d'atelier) : tous les rôles sur leurs sites ; suppression d'un RDV annulé par un ADMIN (vérifié par le service)
-            $admin->get('/entretien', [EntretienController::class, 'index']);
-            $admin->get('/entretien/nouveau', [EntretienController::class, 'create']);
-            $admin->post('/entretien', [EntretienController::class, 'store']);
-            $admin->get('/entretien/' . $id, [EntretienController::class, 'show']);
-            $admin->post('/entretien/' . $id, [EntretienController::class, 'update']);
-            $admin->post('/entretien/' . $id . '/supprimer', [EntretienController::class, 'delete']);
+            // Entretien (rendez-vous d'atelier, coordonnées de clients) : Commercial et Super Admin sur leurs sites ;
+            // suppression d'un RDV annulé par un Super Admin (vérifié par le service)
+            $atelier = $can('entretien.manage');
+            $admin->get('/entretien', [EntretienController::class, 'index'], [$atelier]);
+            $admin->get('/entretien/nouveau', [EntretienController::class, 'create'], [$atelier]);
+            $admin->post('/entretien', [EntretienController::class, 'store'], [$atelier]);
+            $admin->get('/entretien/' . $id, [EntretienController::class, 'show'], [$atelier]);
+            $admin->post('/entretien/' . $id, [EntretienController::class, 'update'], [$atelier]);
+            $admin->post('/entretien/' . $id . '/supprimer', [EntretienController::class, 'delete'], [$can('entretien.delete')]);
 
-            $admin->get('/api-docs', [ApiDocsController::class, 'show']);
-            $admin->get('/api-docs/openapi.json', [ApiDocsController::class, 'spec']);
+            // Utilisateurs (Super Admin)
+            $users = $can('users.manage');
+            $admin->get('/utilisateurs', [UserAdminController::class, 'index'], [$users]);
+            $admin->get('/utilisateurs/inviter', [UserAdminController::class, 'create'], [$users]);
+            $admin->post('/utilisateurs', [UserAdminController::class, 'store'], [$users]);
+            $admin->get('/utilisateurs/' . $id, [UserAdminController::class, 'show'], [$users]);
+            $admin->post('/utilisateurs/' . $id . '/role', [UserAdminController::class, 'changeRole'], [$users]);
+            $admin->post('/utilisateurs/' . $id . '/sites', [UserAdminController::class, 'changeSites'], [$users]);
+            $admin->post('/utilisateurs/' . $id . '/activer', [UserAdminController::class, 'activate'], [$users]);
+            $admin->post('/utilisateurs/' . $id . '/desactiver', [UserAdminController::class, 'deactivate'], [$users]);
+            $admin->post('/utilisateurs/' . $id . '/reinitialisation', [UserAdminController::class, 'resetLink'], [$users]);
+            $admin->post('/utilisateurs/' . $id . '/invitation', [UserAdminController::class, 'reinvite'], [$users]);
+            $admin->post('/utilisateurs/' . $id . '/mfa/reinitialiser', [UserAdminController::class, 'resetMfa'], [$users]);
+
+            $admin->get('/audit', [AuditController::class, 'index'], [$can('audit.read')]);
+
+            $admin->get('/api-docs', [ApiDocsController::class, 'show'], [$can('api_docs.read')]);
+            $admin->get('/api-docs/openapi.json', [ApiDocsController::class, 'spec'], [$can('api_docs.read')]);
         });
     });
 };

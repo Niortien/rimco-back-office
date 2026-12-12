@@ -535,3 +535,13 @@ pour éviter un `/favicon.ico` en 404 traité par PHP à chaque page.
 5. Controllers et routes
 6. Vues communes (`views/partials`) puis vues du module
 7. Tests, puis `composer check`
+
+
+## Autorisations (lot 1)
+
+`Role` (4 rôles) → `Policy` (rôle → liste de `Permission`, aucun privilège implicite) → vérifié à deux niveaux :
+1. route : `CanMiddleware:permission[,permission]` après `AuthMiddleware` (403 + ligne `ACCES_REFUSE` dans `audit_logs`) ;
+2. service : `Authorizer::require()` ou les classes `*Access` ; le périmètre (sites) reste vérifié par `User::canAccessSite()` (404 hors périmètre).
+
+Connexion : mot de passe → si MFA active, état « en attente » en session (5 min) → `/login/mfa` → session ouverte. Un rôle qui exige la MFA sans l'avoir est limité à `/compte/mfa` par `AuthMiddleware`.
+Tables ajoutées : `user_tokens` (empreintes SHA-256 des liens), `audit_logs` ; colonnes MFA sur `users`. Migration réversible `2026_12_12_000001_roles_audit_mfa.sql` (+ `.down.sql`).

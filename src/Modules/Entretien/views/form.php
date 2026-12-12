@@ -49,7 +49,6 @@ $modeleChoisi = $value('modele', $rdv?->modeleId);
 $assigneChoisi = $value('assigne', $rdv?->assigneId);
 $dureeChoisie = $value('dureeMinutes', $rdv?->dureeMinutes);
 $typeChoisi = $value('type', $rdv->type->value ?? TypeIntervention::Revision->value);
-$roles = ['ADMIN' => Role::Admin->label(), 'MANAGER' => Role::Manager->label(), 'COMMERCIAL' => Role::Commercial->label()];
 $montant = $rdv?->montantFacture !== null ? number_format($rdv->montantFacture, 0, ',', ' ') : null;
 $labelStatut = static fn (?string $v): string => StatutRendezVous::tryFrom((string) $v)?->label() ?? '?';
 ?>
@@ -245,7 +244,7 @@ $labelStatut = static fn (?string $v): string => StatutRendezVous::tryFrom((stri
                     <select name="assigne"<?= $invalid('assigne') ?>>
                         <option value="">Personne</option>
                         <?php foreach ($users as $u) : ?>
-                            <option value="<?= e($u['id']) ?>"<?= $assigneChoisi === $u['id'] ? ' selected' : '' ?>><?= e($u['nom']) ?> (<?= e($roles[$u['role']] ?? $u['role']) ?>)</option>
+                            <option value="<?= e($u['id']) ?>"<?= $assigneChoisi === $u['id'] ? ' selected' : '' ?>><?= e($u['nom']) ?> (<?= e(Role::tryFrom($u['role'])?->label() ?? $u['role']) ?>)</option>
                         <?php endforeach ?>
                     </select>
                     <?= $error('assigne') ?>
