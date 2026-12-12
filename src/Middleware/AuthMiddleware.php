@@ -10,6 +10,7 @@ use App\Core\Http\Response;
 use App\Core\Middleware;
 use App\Core\Session\Session;
 use App\Core\View\View;
+use App\Modules\Notifications\NotificationRepository;
 use App\Modules\Users\AuthService;
 use App\Modules\Users\UserRepository;
 
@@ -25,6 +26,7 @@ final class AuthMiddleware implements Middleware
         private readonly Session $session,
         private readonly UserRepository $users,
         private readonly View $view,
+        private readonly NotificationRepository $notifications,
     ) {}
 
     public function process(Request $request, callable $next, array $args = []): Response
@@ -62,6 +64,7 @@ final class AuthMiddleware implements Middleware
         }
 
         $this->view->share('currentUser', $user);
+        $this->view->share('unreadNotifications', $this->notifications->unreadCount($user->id));
         $this->view->share('currentPath', $request->path);
 
         return $next($request->withAttribute('user', $user));

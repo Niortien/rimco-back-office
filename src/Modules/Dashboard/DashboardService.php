@@ -6,6 +6,8 @@ namespace App\Modules\Dashboard;
 
 use App\Modules\Leads\Lead;
 use App\Modules\Users\User;
+use App\Shared\Enums\Permission;
+use App\Shared\Enums\PhaseLead;
 use App\Shared\Enums\StatutLead;
 use DateInterval;
 use DateTimeImmutable;
@@ -41,28 +43,31 @@ final class DashboardService
 
         // 1. Effectifs par site et par statut : alimentent les pastilles, les grands chiffres, la jauge, l'entonnoir et l'accordéon.
         $rows = $this->repository->countsBySiteAndStatus($siteIds);
-        $perStatus = array_fill_keys(array_map(static fn(StatutLead $s): string => $s->value, StatutLead::cases()), 0);
+        // Statuts détaillés regroupés en 5 étapes (PhaseLead) : les graphiques restent lisibles.
+        $perStatus = array_fill_keys(array_map(static fn(PhaseLead $p): string => $p->value, PhaseLead::cases()), 0);
         $perSite = [];
 
         foreach ($rows as $row) {
             $perSite[$row['site_id']] ??= ['nom' => $row['site_nom'], 'counts' => $perStatus];
 
-            if ($row['statut'] !== null && isset($perStatus[$row['statut']])) {
-                $perStatus[$row['statut']] += $row['n'];
-                $perSite[$row['site_id']]['counts'][$row['statut']] += $row['n'];
+            $phase = $row['statut'] !== null ? StatutLead::fromAny($row['statut'])?->phase() : null;
+
+            if ($phase !== null) {
+                $perStatus[$phase->value] += $row['n'];
+                $perSite[$row['site_id']]['counts'][$phase->value] += $row['n'];
             }
         }
 
         $total = array_sum($perStatus);
-        $nouveau = $perStatus[StatutLead::Nouveau->value];
-        $gagne = $perStatus[StatutLead::Gagne->value];
+        $nouveau = $perStatus[PhaseLead::Nouveau->value];
+        $gagne = $perStatus[PhaseLead::Converti->value];
 
         // Pastilles de progression : une par statut, largeur proportionnelle à sa part.
         $shares = $this->metrics->shares($perStatus);
         $layout = $this->metrics->pillLayout(array_values($shares), self::PILLS_WIDTH, 8.0, 64.0);
         $statusRows = [];
 
-        foreach (StatutLead::cases() as $index => $statut) {
+        foreach (PhaseLead::cases() as $index => $statut) {
             $statusRows[] = [
                 'statut' => $statut,
                 'label' => $statut->label(),
@@ -73,8 +78,8 @@ final class DashboardService
             ];
         }
 
-        // Entonnoir : Nouveau → Contacté → Rendez-vous fixé → Gagné (parts calculées entre ces quatre étapes).
-        $funnelStatuts = [StatutLead::Nouveau, StatutLead::Contacte, StatutLead::RdvFixe, StatutLead::Gagne];
+        // Entonnoir : à contacter → en cours → essai/devis → converties (parts calculées entre ces quatre étapes).
+        $funnelStatuts = [PhaseLead::Nouveau, PhaseLead::EnCours, PhaseLead::Avance, PhaseLead::Converti];
         $funnelCounts = [];
 
         foreach ($funnelStatuts as $statut) {
@@ -101,7 +106,7 @@ final class DashboardService
         foreach ($perSite as $id => $site) {
             $statuts = [];
 
-            foreach (StatutLead::cases() as $statut) {
+            foreach (PhaseLead::cases() as $statut) {
                 $statuts[] = ['label' => $statut->label(), 'count' => $site['counts'][$statut->value]];
             }
 
@@ -128,7 +133,9 @@ final class DashboardService
         }
 
         // 3. Demandes « Nouveau » les plus récentes.
-        $recent = $this->repository->recentNew($siteIds, self::RECENT_LIMIT);
+        // Noms de prospects : un commercial ne voit que les demandes qui lui sont attribuées.
+        $owner = $user->can(Permission::LeadsReadAll) ? null : $user->id;
+        $recent = $this->repository->recentNew($siteIds, self::RECENT_LIMIT, $owner);
         $recentTimes = array_map(
             fn(Lead $lead): string => $this->metrics->relativeTime(new DateTimeImmutable($lead->createdAt), $now),
             $recent,
@@ -138,7 +145,7 @@ final class DashboardService
         $monday = $this->metrics->weekStart($weekParam, $today);
         $currentMonday = $this->metrics->mondayOf($today);
         $weekDays = $this->metrics->weekDays($monday);
-        $agenda = $this->repository->agenda($siteIds, $monday->format('Y-m-d'), $weekDays[6]->format('Y-m-d'));
+        $agenda = $this->repository->agenda($siteIds, $monday->format('Y-m-d'), $weekDays[6]->format('Y-m-d'), $owner);
         $calendar = [];
 
         foreach ($weekDays as $date) {

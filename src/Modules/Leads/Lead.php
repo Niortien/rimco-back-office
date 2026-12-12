@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Modules\Leads;
 
+use App\Shared\Enums\MotifPerte;
 use App\Shared\Enums\StatutLead;
 use App\Shared\Enums\TypeLead;
 
 /**
- * Demande envoyée par un formulaire d'un site (devis, essai, SAV, location, contact).
+ * Demande envoyée par un formulaire d'un site (devis, essai, rappel, information, entreprise, SAV, location).
  */
 final readonly class Lead
 {
@@ -30,6 +31,13 @@ final readonly class Lead
         public ?string $utmMedium,
         public ?string $utmCampaign,
         public string $createdAt,
+        public ?string $assigneId = null,
+        public ?string $assigneNom = null,
+        public ?string $prochaineAction = null,
+        public ?string $prochaineActionLe = null,
+        public ?string $dernierContactAt = null,
+        public ?MotifPerte $motifPerte = null,
+        public ?string $doublonDe = null,
     ) {}
 
     /**
@@ -38,6 +46,7 @@ final readonly class Lead
     public static function fromRow(array $row): self
     {
         $nullable = static fn(string $key): ?string => isset($row[$key]) ? (string) $row[$key] : null;
+        $motif = $nullable('motif_perte');
 
         return new self(
             id: (string) $row['id'],
@@ -57,6 +66,13 @@ final readonly class Lead
             utmMedium: $nullable('utm_medium'),
             utmCampaign: $nullable('utm_campaign'),
             createdAt: (string) $row['created_at'],
+            assigneId: $nullable('assigne_id'),
+            assigneNom: $nullable('assigne_nom'),
+            prochaineAction: $nullable('prochaine_action'),
+            prochaineActionLe: $nullable('prochaine_action_le'),
+            dernierContactAt: $nullable('dernier_contact_at'),
+            motifPerte: $motif === null ? null : MotifPerte::tryFrom($motif),
+            doublonDe: $nullable('doublon_de'),
         );
     }
 
@@ -65,11 +81,17 @@ final readonly class Lead
         return trim($this->prenom . ' ' . $this->nom);
     }
 
+    /** Prochaine action dont l'échéance est passée. */
+    public function relanceEnRetard(string $now): bool
+    {
+        return $this->prochaineActionLe !== null && !$this->statut->isClosed() && $this->prochaineActionLe < $now;
+    }
+
     /**
      * Ligne du tableau des demandes (JSON consommé par le tableau TanStack).
      * Les clés correspondent aux identifiants de colonnes triables de LeadRepository::ORDER_COLUMNS.
      *
-     * @return array<string, string>
+     * @return array<string, string|bool>
      */
     public function toListArray(): array
     {
@@ -83,6 +105,9 @@ final readonly class Lead
             'site' => $this->siteNom,
             'statut' => $this->statut->value,
             'statutLabel' => $this->statut->label(),
+            'phase' => $this->statut->phase()->value,
+            'assigne' => $this->assigneNom ?? '',
+            'doublon' => $this->doublonDe !== null,
         ];
     }
 }

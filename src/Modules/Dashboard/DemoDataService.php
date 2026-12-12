@@ -151,14 +151,18 @@ final class DemoDataService
         $roll = random_int(1, 100);
 
         if ($ageHours < 48) {
-            return $roll <= 65 ? StatutLead::Nouveau : ($roll <= 85 ? StatutLead::Contacte : StatutLead::RdvFixe);
+            return $roll <= 65 ? StatutLead::Nouveau : ($roll <= 85 ? StatutLead::Contacte : StatutLead::Qualifie);
         }
 
         return match (true) {
-            $roll <= 15 => StatutLead::Nouveau,
-            $roll <= 40 => StatutLead::Contacte,
-            $roll <= 58 => StatutLead::RdvFixe,
-            $roll <= 80 => StatutLead::Gagne,
+            $roll <= 12 => StatutLead::Nouveau,
+            $roll <= 20 => StatutLead::ARappeler,
+            $roll <= 35 => StatutLead::Contacte,
+            $roll <= 45 => StatutLead::Qualifie,
+            $roll <= 52 => StatutLead::EssaiPlanifie,
+            $roll <= 58 => StatutLead::DevisEnvoye,
+            $roll <= 62 => StatutLead::Negociation,
+            $roll <= 80 => StatutLead::Converti,
             default => StatutLead::Perdu,
         };
     }
@@ -202,6 +206,8 @@ final class DemoDataService
             TypeLead::Sav => 'Révision des 10 000 km, pouvez-vous me proposer un créneau ?',
             TypeLead::Location => sprintf("Location d'une %s pour quelques jours, quelles sont les conditions ?", $modele),
             TypeLead::Contact => 'Je cherche des informations sur vos agences et vos horaires.',
+            TypeLead::Rappel => 'Merci de me rappeler en fin de journée.',
+            TypeLead::B2b => 'Nous cherchons trois véhicules pour notre flotte commerciale.',
         };
     }
 

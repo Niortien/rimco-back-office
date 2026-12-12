@@ -15,8 +15,10 @@ use App\Modules\Catalogue\CatalogueController;
 use App\Modules\Contenu\ContenuController;
 use App\Modules\Dashboard\DashboardController;
 use App\Modules\Entretien\EntretienController;
+use App\Modules\Leads\AssignmentRuleController;
 use App\Modules\Leads\LeadController;
 use App\Modules\Media\MediaController;
+use App\Modules\Notifications\NotificationController;
 use App\Modules\Users\AccountController;
 use App\Modules\Users\AuthController;
 use App\Modules\Users\InvitationController;
@@ -60,6 +62,18 @@ return static function (Router $router) use ($can): void {
             $admin->get('/leads', [LeadController::class, 'index'], [$leads]);
             $admin->get('/leads/{id:' . Uuid::ROUTE . '}', [LeadController::class, 'show'], [$leads]);
             $admin->post('/leads/{id:' . Uuid::ROUTE . '}/statut', [LeadController::class, 'changeStatut'], [$can('leads.update')]);
+            $admin->post('/leads/{id:' . Uuid::ROUTE . '}/contact', [LeadController::class, 'addActivity'], [$can('leads.update')]);
+            $admin->post('/leads/{id:' . Uuid::ROUTE . '}/essai', [LeadController::class, 'updateTestDrive'], [$can('leads.update')]);
+            $admin->post('/leads/{id:' . Uuid::ROUTE . '}/attribution', [LeadController::class, 'assign'], [$can('leads.assign')]);
+            $admin->post('/leads/export', [LeadController::class, 'export'], [$can('leads.export')]);
+            $admin->get('/leads/regles', [AssignmentRuleController::class, 'index'], [$can('leads.assign')]);
+            $admin->post('/leads/regles', [AssignmentRuleController::class, 'store'], [$can('leads.assign')]);
+            $admin->post('/leads/regles/{id:' . Uuid::ROUTE . '}/basculer', [AssignmentRuleController::class, 'toggle'], [$can('leads.assign')]);
+            $admin->post('/leads/regles/{id:' . Uuid::ROUTE . '}/supprimer', [AssignmentRuleController::class, 'destroy'], [$can('leads.assign')]);
+
+            // Notifications : chacun les siennes
+            $admin->get('/notifications', [NotificationController::class, 'index']);
+            $admin->post('/notifications/lues', [NotificationController::class, 'markAllRead']);
 
             $admin->get('/medias', [MediaController::class, 'index'], [$can('media.manage')]);
             $admin->post('/medias', [MediaController::class, 'upload'], [$can('media.manage')]);

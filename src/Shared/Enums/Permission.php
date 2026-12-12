@@ -12,12 +12,16 @@ enum Permission: string
 {
     /** Demandes : toutes celles des sites du périmètre, coordonnées comprises. */
     case LeadsReadAll = 'leads.read_all';
-    /** Demandes : celles à traiter par le commercial (lot 2 : seulement celles qui lui sont attribuées). */
+    /** Demandes : celles à traiter par le commercial (seulement celles qui lui sont attribuées). */
     case LeadsReadAssigned = 'leads.read_assigned';
     /** Demandes : changer le statut, noter le résultat. */
     case LeadsUpdate = 'leads.update';
     /** Demandes : chiffres agrégés seulement, sans coordonnées (tableau de bord marketing). */
     case LeadsReadAggregate = 'leads.read_aggregate';
+    /** Demandes : attribuer à un commercial, gérer les règles d'attribution. */
+    case LeadsAssign = 'leads.assign';
+    /** Demandes : exporter en CSV (coordonnées comprises, limité et journalisé). */
+    case LeadsExport = 'leads.export';
 
     case CatalogueEdit = 'catalogue.edit';
     case BrandsManage = 'brands.manage';
@@ -41,6 +45,8 @@ enum Permission: string
             self::LeadsReadAssigned => 'Voir les demandes à traiter',
             self::LeadsUpdate => 'Mettre à jour une demande',
             self::LeadsReadAggregate => 'Voir les chiffres agrégés des demandes',
+            self::LeadsAssign => 'Attribuer les demandes et régler l\'attribution automatique',
+            self::LeadsExport => 'Exporter les demandes (CSV)',
             self::CatalogueEdit => 'Modifier le catalogue',
             self::BrandsManage => 'Gérer les marques',
             self::ContentEdit => 'Modifier les contenus',

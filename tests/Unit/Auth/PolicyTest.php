@@ -26,6 +26,8 @@ final class PolicyTest extends TestCase
         'leads.read_assigned' => [Role::Commercial],
         'leads.update' => [Role::SuperAdmin, Role::Commercial],
         'leads.read_aggregate' => [Role::SuperAdmin, Role::DirectionMarketing, Role::Marketeer],
+        'leads.assign' => [Role::SuperAdmin],
+        'leads.export' => [Role::SuperAdmin],
         'catalogue.edit' => [Role::SuperAdmin, Role::DirectionMarketing, Role::Marketeer],
         'brands.manage' => [Role::SuperAdmin],
         'content.edit' => [Role::SuperAdmin, Role::DirectionMarketing, Role::Marketeer],

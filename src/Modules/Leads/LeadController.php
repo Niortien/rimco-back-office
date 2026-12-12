@@ -16,6 +16,8 @@ use App\Modules\Entretien\EntretienAccess;
 use App\Modules\Entretien\EntretienService;
 use App\Modules\Sites\SiteRepository;
 use App\Modules\Users\User;
+use App\Shared\Enums\MotifPerte;
+use App\Shared\Enums\Permission;
 use App\Shared\Enums\StatutLead;
 use App\Shared\Enums\TypeLead;
 
@@ -31,7 +33,10 @@ final class LeadController
         private readonly Session $session,
         private readonly View $view,
         private readonly AuditLog $audit,
+        private readonly AssignmentRepository $assignments,
     ) {}
+
+    private const array QUERY_KEYS = ['statut', 'type', 'site', 'assigne', 'relance', 'q', 'page', 'limit', 'tri', 'ordre'];
 
     /**
      * GET /leads : page HTML, ou JSON { data, meta } pour le tableau TanStack (header Accept: application/json).
@@ -42,7 +47,7 @@ final class LeadController
         $user = $this->user($request);
         $query = [];
 
-        foreach (['statut', 'type', 'site', 'q', 'page', 'limit', 'tri', 'ordre'] as $key) {
+        foreach (self::QUERY_KEYS as $key) {
             $query[$key] = $request->query($key);
         }
 
@@ -76,7 +81,87 @@ final class LeadController
             'sites' => $this->sites->all($user->visibleSiteIds()),
             'statuts' => StatutLead::cases(),
             'types' => TypeLead::cases(),
+            // Filtre et colonne « Commercial » : utiles seulement à qui voit toutes les demandes
+            'commercials' => $user->can(Permission::LeadsReadAll) ? $this->assignments->commercials($user->visibleSiteIds()) : [],
+            'canExport' => $user->can(Permission::LeadsExport),
+            'canAssign' => $user->can(Permission::LeadsAssign),
         ]));
+    }
+
+    /**
+     * POST /leads/export : CSV des demandes filtrées (confirmation obligatoire, journalisé).
+     */
+    public function export(Request $request): Response
+    {
+        if ($request->input('confirmer') !== '1') {
+            $this->session->flash('error', 'Coche la case de confirmation pour exporter des données personnelles.');
+
+            return Response::redirect('/leads');
+        }
+
+        $query = [];
+
+        foreach (['statut', 'type', 'site', 'assigne', 'relance', 'q'] as $key) {
+            $value = $request->input($key);
+            $query[$key] = is_string($value) && $value !== '' ? $value : null;
+        }
+
+        try {
+            $export = $this->leads->export($this->user($request), $query);
+        } catch (ValidationException $exception) {
+            $this->session->flash('error', implode(' ', $exception->errors));
+
+            return Response::redirect('/leads');
+        }
+
+        $filename = sprintf('demandes-%s.csv', date('Y-m-d-His'));
+
+        return new Response($export['csv'], 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    public function assign(Request $request): Response
+    {
+        $id = $request->uuidParam('id');
+
+        return $this->act($id, fn() => $this->leads->assign($this->user($request), $id, $request->all()), 'Attribution enregistrée.');
+    }
+
+    public function addActivity(Request $request): Response
+    {
+        $id = $request->uuidParam('id');
+
+        return $this->act($id, fn() => $this->leads->addActivity($this->user($request), $id, $request->all()), 'Contact enregistré.');
+    }
+
+    public function updateTestDrive(Request $request): Response
+    {
+        $id = $request->uuidParam('id');
+
+        return $this->act($id, fn() => $this->leads->updateTestDrive($this->user($request), $id, $request->all()), 'Essai mis à jour.');
+    }
+
+    /**
+     * Exécute une action de la fiche puis y revient ; les erreurs s'affichent en message (une 404 reste une 404).
+     */
+    private function act(string $id, callable $action, string $success): Response
+    {
+        try {
+            $action();
+            $this->session->flash('success', $success);
+        } catch (ValidationException $exception) {
+            $this->session->flash('error', implode(' ', $exception->errors));
+        } catch (HttpException $exception) {
+            if ($exception->status === 404) {
+                throw $exception;
+            }
+            $this->session->flash('error', $exception->getMessage());
+        }
+
+        return Response::redirect('/leads/' . $id);
     }
 
     public function show(Request $request): Response
@@ -88,6 +173,13 @@ final class LeadController
             'title' => $lead->nomComplet(),
             'lead' => $lead,
             'history' => $this->leads->historyFor($lead),
+            'activities' => $this->leads->activitiesFor($lead),
+            'testDrive' => $this->leads->testDriveFor($lead),
+            'canUpdate' => $user->can(Permission::LeadsUpdate),
+            'canAssign' => $user->can(Permission::LeadsAssign),
+            'assignable' => $user->can(Permission::LeadsAssign) ? $this->leads->assignableFor($lead) : [],
+            'motifs' => MotifPerte::selectable(),
+            'now' => date('Y-m-d H:i:s'),
             // Module Entretien : rendez-vous d'atelier créés depuis cette demande, et bouton « Créer un rendez-vous » (SAV)
             'rendezVous' => $this->entretien->forLead($user, $lead->id),
             'canCreateRendezVous' => EntretienAccess::canEdit($user, $lead->siteId),
@@ -97,23 +189,14 @@ final class LeadController
     public function changeStatut(Request $request): Response
     {
         $id = $request->uuidParam('id');
+        $user = $this->user($request);
 
-        try {
-            $this->leads->changeStatut($this->user($request), $id, $request->all());
-            $statut = $request->input('statut');
-            $this->audit->record($this->user($request)->id, AuditAction::StatutDemandeModifie, 'lead', $id, contexte: [
-                'statut' => is_string($statut) ? $statut : null,
+        return $this->act($id, function () use ($user, $id, $request): void {
+            $lead = $this->leads->changeStatut($user, $id, $request->all());
+            $this->audit->record($user->id, AuditAction::StatutDemandeModifie, 'lead', $id, contexte: [
+                'statut' => $lead->statut->value,
             ]);
-            $this->session->flash('success', 'Statut mis à jour.');
-        } catch (HttpException $exception) {
-            // Une demande introuvable reste une vraie 404 ; le reste s'affiche en message sur la page.
-            if ($exception->status === 404) {
-                throw $exception;
-            }
-            $this->session->flash('error', $exception->getMessage());
-        }
-
-        return Response::redirect('/leads/' . $id);
+        }, 'Statut mis à jour.');
     }
 
     private function user(Request $request): User

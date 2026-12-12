@@ -47,7 +47,7 @@ final class DashboardSiteIsolationTest extends TestCase
         $today = (new DateTimeImmutable('today'))->format('Y-m-d');
         $this->createLead($this->siteA, 'NOUVEAU', 'Alpha', $today);
         $this->createLead($this->siteA, 'NOUVEAU', 'Alpha', null);
-        $this->createLead($this->siteA, 'GAGNE', 'Alpha', null);
+        $this->createLead($this->siteA, 'CONVERTI', 'Alpha', null);
         $this->createLead($this->siteB, 'NOUVEAU', 'Bravo', $today);
         $this->createLead($this->siteB, 'NOUVEAU', 'Bravo', null);
         $this->createLead($this->siteB, 'NOUVEAU', 'Bravo', null);
@@ -86,7 +86,21 @@ final class DashboardSiteIsolationTest extends TestCase
      */
     private function user(Role $role, array $siteIds): User
     {
-        return new User(Uuid::v7(), 'iso@example.test', 'Iso Lation', $role, $siteIds);
+        $id = Uuid::v7();
+        $this->db->execute(
+            "INSERT INTO users (id, email, nom, password_hash, role, actif) VALUES (?, ?, 'Iso Lation', 'x', ?, 1)",
+            [$id, 'iso-' . substr($id, -12) . '@example.test', $role->value],
+        );
+
+        // Un commercial ne voit les noms que des demandes qui lui sont attribuées : on lui attribue celles du test.
+        if ($role === Role::Commercial) {
+            $this->db->execute(
+                'UPDATE leads SET assigne_id = ? WHERE site_id IN (?, ?)',
+                [$id, $this->siteA, $this->siteB],
+            );
+        }
+
+        return new User($id, 'iso@example.test', 'Iso Lation', $role, $siteIds);
     }
 
     #[Test]
@@ -148,6 +162,19 @@ final class DashboardSiteIsolationTest extends TestCase
         self::assertSame(2, $data->siteCount);
         self::assertSame(2, $data->calendarCount);
         self::assertTrue($data->showLeadDetails);
+    }
+
+    #[Test]
+    public function aCommercialOnlySeesNamesOfLeadsAssignedToHim(): void
+    {
+        $colleague = $this->user(Role::Commercial, [$this->siteA]);
+        $data = $this->service->build(new User(Uuid::v7(), 'autre@example.test', 'Autre', Role::Commercial, [$this->siteA]), null);
+
+        // Mêmes totaux (chiffres agrégés), mais aucun nom : toutes les demandes sont attribuées à un collègue.
+        self::assertSame(3, $data->total);
+        self::assertSame([], $data->recentNew);
+        self::assertSame(0, $data->calendarCount);
+        self::assertNotSame('', $colleague->id);
     }
 
     #[Test]

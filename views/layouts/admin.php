@@ -47,6 +47,13 @@ $initials = implode('', array_map(
             <span class="font-medium"><?= e($currentUser->nom) ?></span>
             <span class="text-muted"><?= e($currentUser->role->label()) ?></span>
         </a>
+        <?php $unread = (int) ($unreadNotifications ?? 0); ?>
+        <a href="/notifications" class="icon-btn relative" aria-label="Notifications<?= $unread > 0 ? ' (' . $unread . ' non lue' . ($unread > 1 ? 's' : '') . ')' : '' ?>" title="Notifications">
+            <?= $view->partial('partials/icon', ['name' => 'bell', 'class' => 'size-5']) ?>
+            <?php if ($unread > 0) : ?>
+                <span class="absolute -top-0.5 -right-0.5 grid min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.6875rem] font-semibold leading-5 text-white" aria-hidden="true"><?= $unread > 99 ? '99+' : e($unread) ?></span>
+            <?php endif ?>
+        </a>
         <span class="sr-only">Connecté : <?= e($currentUser->nom) ?>, <?= e($currentUser->role->label()) ?></span>
         <a href="/compte" title="Mon compte · <?= e($currentUser->nom . ' · ' . $currentUser->role->label()) ?>" aria-label="Mon compte" class="grid size-11 place-items-center rounded-full bg-graphite text-[0.9375rem] font-medium tracking-wide text-white hover:text-white"><?= e($initials) ?></a>
         <form class="m-0" method="post" action="/logout" data-loading-submit>

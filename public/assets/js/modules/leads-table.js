@@ -28,19 +28,30 @@ if (root && initialScript) {
   };
 
   // Classes écrites en entier : la variante de couleur ne dépend jamais d'une concaténation.
+  // Couleur par étape du parcours (PhaseLead) ; le texte dit toujours le statut exact.
   const BADGE_CLASSES = {
     NOUVEAU: 'badge badge--nouveau',
-    CONTACTE: 'badge badge--contacte',
-    RDV_FIXE: 'badge badge--rdv_fixe',
-    GAGNE: 'badge badge--gagne',
+    EN_COURS: 'badge badge--contacte',
+    AVANCE: 'badge badge--rdv_fixe',
+    CONVERTI: 'badge badge--gagne',
     PERDU: 'badge badge--perdu',
   };
 
-  const badge = (statut, label) => {
+  const badge = (row) => {
+    const wrap = document.createElement('span');
     const span = document.createElement('span');
-    span.className = BADGE_CLASSES[statut] ?? 'badge';
-    span.textContent = label;
-    return span;
+    span.className = BADGE_CLASSES[row.phase] ?? 'badge';
+    span.textContent = row.statutLabel;
+    wrap.append(span);
+
+    if (row.doublon === true) {
+      const dup = document.createElement('span');
+      dup.className = 'badge ml-1';
+      dup.textContent = 'Doublon ?';
+      wrap.append(dup);
+    }
+
+    return wrap;
   };
 
   const columns = [
@@ -49,7 +60,8 @@ if (root && initialScript) {
     { id: 'telephone', accessorKey: 'telephone', header: 'Téléphone', enableSorting: false, meta: { cell: (row) => link(`tel:${row.telephone}`, row.telephone) } },
     { id: 'type', accessorKey: 'typeLabel', header: 'Type', meta: { cell: (row) => toneBadge(TYPE_LEAD_TONES, row.type, row.typeLabel) } },
     { id: 'site', accessorKey: 'site', header: 'Site', meta: { cell: (row) => siteTag(row.site) } },
-    { id: 'statut', accessorKey: 'statutLabel', header: 'Statut', meta: { cell: (row) => badge(row.statut, row.statutLabel) } },
+    { id: 'statut', accessorKey: 'statutLabel', header: 'Statut', meta: { cell: (row) => badge(row) } },
+    { id: 'assigne', accessorKey: 'assigne', header: 'Commercial', meta: { cell: (row) => document.createTextNode(row.assigne || '—') } },
     {
       id: 'detail',
       accessorKey: 'id',
@@ -72,7 +84,7 @@ if (root && initialScript) {
     }
 
     const data = new FormData(filtersForm);
-    return Object.fromEntries(['q', 'site', 'type', 'statut'].map((key) => [key, String(data.get(key) ?? '')]));
+    return Object.fromEntries(['q', 'site', 'type', 'statut', 'assigne', 'relance'].map((key) => [key, String(data.get(key) ?? '')]));
   };
 
   const table = createServerTable({
@@ -93,6 +105,20 @@ if (root && initialScript) {
       }
     },
   });
+
+  // Export : reprend les filtres affichés (modifiés sans recharger la page).
+  const exportForm = document.querySelector('[data-leads-export]');
+
+  if (exportForm instanceof HTMLFormElement) {
+    exportForm.addEventListener('submit', () => {
+      Object.entries(readFilters()).forEach(([key, value]) => {
+        const input = exportForm.querySelector(`input[type="hidden"][name="${key}"]`);
+        if (input instanceof HTMLInputElement) {
+          input.value = value;
+        }
+      });
+    });
+  }
 
   if (filtersForm instanceof HTMLFormElement) {
     filtersForm.addEventListener('submit', (event) => {

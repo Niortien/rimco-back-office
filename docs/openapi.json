@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "RIMCO — API du back-office partagé",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "API utilisée par les sites des marques RIMCO MOTORS (formulaires, rendez-vous d'atelier, images, catalogue véhicules, articles et pages) et endpoints JSON du back-office (tableaux).\n\n**Enveloppe de réponse** : `{ data, meta, timestamp }`.\n**Erreurs** : `{ statusCode, message, error: { code, message, details } }`.\n\nCette spécification est vérifiée par un test (`tests/Unit/Docs/OpenApiContractTest.php`) : une route ajoutée au code sans être documentée ici fait échouer les tests."
   },
   "servers": [
@@ -33,7 +33,7 @@
       "post": {
         "tags": ["Sites"],
         "summary": "Enregistrer une demande (formulaire d'un site)",
-        "description": "Devis, essai, rendez-vous SAV, location ou contact.\n\nLimites : 5 demandes par visiteur toutes les 10 minutes, et 300 par heure pour l'ensemble du site. Le visiteur est identifié par l'en-tête `X-Client-IP` : le site doit y transmettre l'adresse IP de son visiteur (sinon tous ses visiteurs partagent la limite de 5 de son serveur).\n\nChamp piège `website` : s'il est rempli (robot), la réponse est identique mais rien n'est enregistré.",
+        "description": "Devis, essai, rendez-vous SAV, location ou contact.\n\nLimites : 5 demandes par visiteur toutes les 10 minutes, et 300 par heure pour l'ensemble du site. Le visiteur est identifié par l'en-tête `X-Client-IP` : le site doit y transmettre l'adresse IP de son visiteur (sinon tous ses visiteurs partagent la limite de 5 de son serveur).\n\nChamp piège `website` : s'il est rempli (robot), la réponse est identique mais rien n'est enregistré.\n\nDouble envoi : le même formulaire (site, téléphone, type et message identiques) renvoyé dans les 10 minutes renvoie l'identifiant de la première demande, sans en créer une deuxième. Un même numéro reçu sur le même site dans les 30 jours crée bien une demande, signalée comme doublon possible dans le back-office.",
         "operationId": "createLead",
         "security": [{ "siteKey": [] }],
         "parameters": [
@@ -706,7 +706,7 @@
       "get": {
         "tags": ["Back-office"],
         "summary": "Liste paginée des demandes (tableau)",
-        "description": "Envoyer `Accept: application/json` (sinon la page HTML est renvoyée). Ne retourne que les demandes des sites visibles par l'utilisateur connecté.",
+        "description": "Envoyer `Accept: application/json` (sinon la page HTML est renvoyée). Ne retourne que les demandes des sites visibles par l'utilisateur connecté ; un commercial ne reçoit que celles qui lui sont attribuées.",
         "operationId": "listLeads",
         "security": [{ "session": [] }],
         "parameters": [
@@ -714,7 +714,9 @@
           { "name": "site", "in": "query", "description": "Identifiant de site", "schema": { "type": "string", "format": "uuid" } },
           { "name": "type", "in": "query", "schema": { "$ref": "#/components/schemas/TypeLead" } },
           { "name": "statut", "in": "query", "schema": { "$ref": "#/components/schemas/StatutLead" } },
-          { "name": "tri", "in": "query", "schema": { "type": "string", "enum": ["createdAt", "client", "type", "site", "statut"], "default": "createdAt" } },
+          { "name": "assigne", "in": "query", "description": "`aucun` (non attribuées) ou identifiant du commercial. Sans effet pour un commercial, qui ne voit que ses demandes.", "schema": { "type": "string" } },
+          { "name": "relance", "in": "query", "description": "`retard` : prochaine action dont l'échéance est passée", "schema": { "type": "string", "enum": ["retard"] } },
+          { "name": "tri", "in": "query", "schema": { "type": "string", "enum": ["createdAt", "client", "type", "site", "statut", "assigne"], "default": "createdAt" } },
           { "$ref": "#/components/parameters/Ordre" },
           { "$ref": "#/components/parameters/Page" },
           { "$ref": "#/components/parameters/Limit" }
@@ -1330,12 +1332,13 @@
       },
       "TypeLead": {
         "type": "string",
-        "enum": ["DEVIS", "ESSAI", "SAV", "LOCATION", "CONTACT"],
-        "description": "DEVIS : demande de devis · ESSAI : demande d'essai · SAV : rendez-vous atelier · LOCATION · CONTACT"
+        "enum": ["DEVIS", "ESSAI", "RAPPEL", "CONTACT", "B2B", "SAV", "LOCATION"],
+        "description": "DEVIS : demande de devis · ESSAI : demande d'essai (crée un essai « à confirmer » : jamais confirmé sans action d'un commercial) · RAPPEL : être rappelé · CONTACT : demande d'information · B2B : entreprise ou flotte · SAV : rendez-vous atelier · LOCATION"
       },
       "StatutLead": {
         "type": "string",
-        "enum": ["NOUVEAU", "CONTACTE", "RDV_FIXE", "GAGNE", "PERDU"]
+        "enum": ["NOUVEAU", "ATTRIBUE", "A_RAPPELER", "CONTACTE", "QUALIFIE", "ESSAI_PLANIFIE", "ESSAI_REALISE", "DEVIS_ENVOYE", "NEGOCIATION", "CONVERTI", "PERDU"],
+        "description": "Anciennes valeurs, converties par la migration du lot 2 : RDV_FIXE → QUALIFIE (ou ESSAI_PLANIFIE pour un essai), GAGNE → CONVERTI."
       },
       "Meta": {
         "type": "object",

@@ -93,19 +93,25 @@ final class DashboardRepository
     }
 
     /**
-     * Les demandes « Nouveau » les plus récentes.
+     * Les demandes à contacter (nouvelles ou attribuées) les plus récentes.
      *
      * @param list<string>|null $siteIds
+     * @param string|null       $ownerId si renseigné : seulement les demandes attribuées à cet utilisateur
      *
      * @return list<Lead>
      */
-    public function recentNew(?array $siteIds, int $limit): array
+    public function recentNew(?array $siteIds, int $limit, ?string $ownerId = null): array
     {
         if ($siteIds === []) {
             return [];
         }
 
-        [$where, $params] = $this->siteFilter('l.site_id', $siteIds, "l.statut = 'NOUVEAU'");
+        [$where, $params] = $this->siteFilter('l.site_id', $siteIds, "l.statut IN ('NOUVEAU', 'ATTRIBUE')");
+
+        if ($ownerId !== null) {
+            $where .= ' AND l.assigne_id = ?';
+            $params[] = $ownerId;
+        }
 
         $rows = $this->db->fetchAll(
             'SELECT l.*, ' . LeadRepository::SITE_NOM . ' AS site_nom FROM leads l' . $where
@@ -123,18 +129,24 @@ final class DashboardRepository
      *
      * @return list<Lead>
      */
-    public function agenda(?array $siteIds, string $monday, string $sunday): array
+    public function agenda(?array $siteIds, string $monday, string $sunday, ?string $ownerId = null): array
     {
         if ($siteIds === []) {
             return [];
         }
 
         [$where, $params] = $this->siteFilter('l.site_id', $siteIds, 'l.date_souhaitee BETWEEN ? AND ?');
+        $params = [$monday, $sunday, ...$params];
+
+        if ($ownerId !== null) {
+            $where .= ' AND l.assigne_id = ?';
+            $params[] = $ownerId;
+        }
 
         $rows = $this->db->fetchAll(
             'SELECT l.*, ' . LeadRepository::SITE_NOM . ' AS site_nom FROM leads l' . $where
             . ' ORDER BY l.date_souhaitee, l.created_at, l.id LIMIT 100',
-            [$monday, $sunday, ...$params],
+            $params,
         );
 
         return array_map(Lead::fromRow(...), $rows);

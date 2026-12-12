@@ -43,6 +43,8 @@ final class Policy
                 Permission::LeadsReadAll,
                 Permission::LeadsUpdate,
                 Permission::LeadsReadAggregate,
+                Permission::LeadsAssign,
+                Permission::LeadsExport,
                 Permission::CatalogueEdit,
                 Permission::BrandsManage,
                 Permission::ContentEdit,

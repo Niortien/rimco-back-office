@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Dashboard;
 
 use App\Modules\Leads\Lead;
-use App\Shared\Enums\StatutLead;
+use App\Shared\Enums\PhaseLead;
 
 /**
  * Tout ce que la page « Tableau de bord » affiche, déjà calculé : le gabarit ne fait qu'afficher.
  *
- * @phpstan-type StatusRow array{statut: StatutLead, label: string, count: int, share: int, x: float, width: float}
+ * @phpstan-type StatusRow array{statut: PhaseLead, label: string, count: int, share: int, x: float, width: float}
  * @phpstan-type DayBar array{date: string, initial: string, name: string, count: int, height: float, today: bool}
  * @phpstan-type FunnelStep array{label: string, count: int, share: int, x: float, width: float}
  * @phpstan-type SiteRow array{id: string, nom: string, total: int, statuts: list<array{label: string, count: int}>}
@@ -19,9 +19,9 @@ use App\Shared\Enums\StatutLead;
 final readonly class DashboardData
 {
     /**
-     * @param list<StatusRow>   $statusRows  répartition par statut (pastilles de progression)
+     * @param list<StatusRow>   $statusRows  répartition par étape (pastilles de progression)
      * @param list<DayBar>      $week        7 derniers jours
-     * @param list<FunnelStep>  $funnel      entonnoir Nouveau → Gagné
+     * @param list<FunnelStep>  $funnel      entonnoir À contacter → Converties
      * @param list<Lead>        $recentNew   demandes « Nouveau » les plus récentes
      * @param list<string>      $recentTimes heure relative de chacune (« il y a 3 h »)
      * @param list<SiteRow>     $sites       un bloc par site visible

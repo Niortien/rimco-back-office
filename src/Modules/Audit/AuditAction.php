@@ -32,6 +32,10 @@ enum AuditAction: string
     case ConfigurationModifiee = 'CONFIGURATION_MODIFIEE';
     case CleApiRegeneree = 'CLE_API_REGENEREE';
     case StatutDemandeModifie = 'STATUT_DEMANDE_MODIFIE';
+    case DemandeAttribuee = 'DEMANDE_ATTRIBUEE';
+    case EssaiModifie = 'ESSAI_MODIFIE';
+    case ExportDemandes = 'EXPORT_DEMANDES';
+    case RegleAttributionModifiee = 'REGLE_ATTRIBUTION_MODIFIEE';
 
     public function label(): string
     {
@@ -59,6 +63,10 @@ enum AuditAction: string
             self::ConfigurationModifiee => 'Configuration modifiée',
             self::CleApiRegeneree => 'Clé API régénérée',
             self::StatutDemandeModifie => 'Statut d\'une demande modifié',
+            self::DemandeAttribuee => 'Demande attribuée',
+            self::EssaiModifie => 'Essai routier mis à jour',
+            self::ExportDemandes => 'Export des demandes',
+            self::RegleAttributionModifiee => 'Règle d\'attribution modifiée',
         };
     }
 }

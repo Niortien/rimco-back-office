@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Leads;
 
 use App\Core\Database;
+use App\Shared\Enums\MotifPerte;
 use App\Shared\Enums\StatutLead;
 use App\Shared\Enums\TypeLead;
 use App\Shared\Pagination;
@@ -19,7 +20,15 @@ final class LeadRepository
      */
     public const string SITE_NOM = '(SELECT s.nom FROM sites s WHERE s.id = l.site_id)';
 
-    private const string SELECT = 'SELECT l.*, ' . self::SITE_NOM . ' AS site_nom FROM leads l';
+    /** Nom du commercial attribué, lu de la même façon (accès par clé primaire). */
+    public const string ASSIGNE_NOM = '(SELECT u.nom FROM users u WHERE u.id = l.assigne_id)';
+
+    private const string COLUMNS = 'l.*, ' . self::SITE_NOM . ' AS site_nom, ' . self::ASSIGNE_NOM . ' AS assigne_nom';
+
+    private const string SELECT = 'SELECT ' . self::COLUMNS . ' FROM leads l';
+
+    /** Plafond d'un export CSV (au-delà, il faut filtrer). */
+    public const int EXPORT_MAX = 5000;
 
     /**
      * Colonnes triables : identifiant de colonne côté interface → colonne SQL.
@@ -31,6 +40,7 @@ final class LeadRepository
         'type' => 'l.type',
         'site' => self::SITE_NOM,
         'statut' => 'l.statut',
+        'assigne' => self::ASSIGNE_NOM,
     ];
 
     public function __construct(private readonly Database $db) {}
@@ -38,14 +48,14 @@ final class LeadRepository
     /**
      * @param array<string, mixed> $data données validées par LeadSchema::create()
      */
-    public function create(string $siteId, array $data): string
+    public function create(string $siteId, array $data, ?string $doublonDe = null): string
     {
         $id = Uuid::v7();
 
         $this->db->execute(
             'INSERT INTO leads (id, site_id, type, statut, prenom, nom, telephone, email, modele, agence, message,
-                date_souhaitee, utm_source, utm_medium, utm_campaign, consentement_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+                date_souhaitee, utm_source, utm_medium, utm_campaign, consentement_at, doublon_de)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)',
             [
                 $id,
                 $siteId,
@@ -53,7 +63,7 @@ final class LeadRepository
                 StatutLead::Nouveau->value,
                 $data['prenom'],
                 $data['nom'],
-                $data['telephone'],
+                Telephone::normalize((string) $data['telephone']),
                 $data['email'],
                 $data['modele'],
                 $data['agence'],
@@ -62,10 +72,40 @@ final class LeadRepository
                 $data['utmSource'],
                 $data['utmMedium'],
                 $data['utmCampaign'],
+                $doublonDe,
             ],
         );
 
         return $id;
+    }
+
+    /**
+     * Demande la plus récente du même numéro sur le même site depuis $since (doublon signalé, jamais bloqué).
+     */
+    public function findRecentByPhone(string $siteId, string $telephone, string $since): ?string
+    {
+        $variants = Telephone::variants($telephone);
+        $id = $this->db->fetchValue(
+            'SELECT id FROM leads WHERE site_id = ? AND telephone IN (' . implode(',', array_fill(0, count($variants), '?')) . ')
+             AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1',
+            [$siteId, ...$variants, $since],
+        );
+
+        return is_string($id) ? $id : null;
+    }
+
+    /**
+     * Même formulaire envoyé deux fois (double clic, réseau lent) : même site, numéro, type et message depuis $since.
+     */
+    public function findIdentical(string $siteId, string $telephone, string $type, ?string $message, string $since): ?string
+    {
+        $id = $this->db->fetchValue(
+            'SELECT id FROM leads WHERE site_id = ? AND telephone = ? AND type = ? AND (message <=> ?) AND created_at >= ?
+             ORDER BY created_at DESC, id DESC LIMIT 1',
+            [$siteId, Telephone::normalize($telephone), $type, $message, $since],
+        );
+
+        return is_string($id) ? $id : null;
     }
 
     public function find(string $id): ?Lead
@@ -77,44 +117,18 @@ final class LeadRepository
 
     /**
      * @param array<string, mixed> $filters données validées par LeadSchema::filters()
-     * @param list<string>|null    $siteIds sites visibles (null = tous)
+     * @param list<string>|null    $siteIds   sites visibles (null = tous)
+     * @param string|null          $ownerId   si renseigné : seulement les demandes attribuées à cet utilisateur
      *
      * @return array{items: list<Lead>, pagination: Pagination}
      */
-    public function paginate(array $filters, ?array $siteIds, Pagination $pagination): array
+    public function paginate(array $filters, ?array $siteIds, Pagination $pagination, ?string $ownerId = null): array
     {
         if ($siteIds === []) {
             return ['items' => [], 'pagination' => $pagination->withTotal(0)];
         }
 
-        $where = [];
-        $params = [];
-
-        if ($siteIds !== null) {
-            $where[] = 'l.site_id IN (' . implode(',', array_fill(0, count($siteIds), '?')) . ')';
-            $params = [...$params, ...$siteIds];
-        }
-
-        if ($filters['statut'] instanceof StatutLead) {
-            $where[] = 'l.statut = ?';
-            $params[] = $filters['statut']->value;
-        }
-
-        if ($filters['type'] instanceof TypeLead) {
-            $where[] = 'l.type = ?';
-            $params[] = $filters['type']->value;
-        }
-
-        if (is_string($filters['site'])) {
-            $where[] = 'l.site_id = ?';
-            $params[] = $filters['site'];
-        }
-
-        if (is_string($filters['q'])) {
-            $where[] = '(l.nom LIKE ? OR l.prenom LIKE ? OR l.telephone LIKE ? OR l.email LIKE ?)';
-            $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
-            $params = [...$params, $like, $like, $like, $like];
-        }
+        [$where, $params] = $this->conditions($filters, $siteIds, $ownerId);
 
         $whereSql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
 
@@ -132,7 +146,7 @@ final class LeadRepository
         // « Jointure différée » : la sous-requête ne lit que des index pour trouver les 25 identifiants de la page
         // (rapide même à la page 200), puis on charge les lignes complètes de ces 25 demandes seulement.
         $rows = $this->db->fetchAll(
-            'SELECT l.*, ' . self::SITE_NOM . ' AS site_nom FROM leads l'
+            'SELECT ' . self::COLUMNS . ' FROM leads l'
             . ' INNER JOIN (SELECT l.id FROM leads l' . $hint . $whereSql . $orderBy . ' LIMIT ? OFFSET ?) page ON page.id = l.id'
             . $orderBy,
             [...$params, $pagination->limit, $pagination->offset()],
@@ -144,9 +158,171 @@ final class LeadRepository
         ];
     }
 
-    public function updateStatut(string $id, StatutLead $statut): void
+    /**
+     * Conditions SQL communes à la liste et à l'export.
+     *
+     * @param array<string, mixed> $filters
+     * @param list<string>|null    $siteIds
+     *
+     * @return array{0: list<string>, 1: list<mixed>}
+     */
+    private function conditions(array $filters, ?array $siteIds, ?string $ownerId): array
     {
-        $this->db->execute('UPDATE leads SET statut = ? WHERE id = ?', [$statut->value, $id]);
+        $where = [];
+        $params = [];
+
+        if ($siteIds !== null) {
+            $where[] = 'l.site_id IN (' . implode(',', array_fill(0, count($siteIds), '?')) . ')';
+            $params = [...$params, ...$siteIds];
+        }
+
+        if ($ownerId !== null) {
+            $where[] = 'l.assigne_id = ?';
+            $params[] = $ownerId;
+        }
+
+        if (($filters['statut'] ?? null) instanceof StatutLead) {
+            $where[] = 'l.statut = ?';
+            $params[] = $filters['statut']->value;
+        }
+
+        if (($filters['type'] ?? null) instanceof TypeLead) {
+            $where[] = 'l.type = ?';
+            $params[] = $filters['type']->value;
+        }
+
+        if (is_string($filters['site'] ?? null)) {
+            $where[] = 'l.site_id = ?';
+            $params[] = $filters['site'];
+        }
+
+        $assigne = $filters['assigne'] ?? null;
+
+        if ($assigne === 'aucun') {
+            $where[] = 'l.assigne_id IS NULL';
+        } elseif (is_string($assigne) && $assigne !== '') {
+            $where[] = 'l.assigne_id = ?';
+            $params[] = $assigne;
+        }
+
+        if (($filters['relance'] ?? null) === 'retard') {
+            $where[] = "l.prochaine_action_le < NOW() AND l.statut NOT IN ('CONVERTI', 'PERDU')";
+        }
+
+        if (is_string($filters['q'] ?? null)) {
+            $where[] = '(l.nom LIKE ? OR l.prenom LIKE ? OR l.telephone LIKE ? OR l.email LIKE ?)';
+            $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
+            $params = [...$params, $like, $like, $like, $like];
+        }
+
+        return [$where, $params];
+    }
+
+    /**
+     * Lignes d'un export CSV (au plus EXPORT_MAX + 1 : la ligne en trop signale un dépassement).
+     *
+     * @param array<string, mixed> $filters
+     * @param list<string>|null    $siteIds
+     *
+     * @return list<Lead>
+     */
+    public function forExport(array $filters, ?array $siteIds, ?string $ownerId): array
+    {
+        if ($siteIds === []) {
+            return [];
+        }
+
+        [$where, $params] = $this->conditions($filters, $siteIds, $ownerId);
+        $whereSql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
+
+        $rows = $this->db->fetchAll(
+            self::SELECT . $whereSql . ' ORDER BY l.created_at DESC, l.id DESC LIMIT ' . (self::EXPORT_MAX + 1),
+            $params,
+        );
+
+        return array_map(Lead::fromRow(...), $rows);
+    }
+
+    public function updateStatut(string $id, StatutLead $statut, ?MotifPerte $motif = null): void
+    {
+        $this->db->execute(
+            'UPDATE leads SET statut = ?, motif_perte = ? WHERE id = ?',
+            [$statut->value, $statut === StatutLead::Perdu ? $motif?->value : null, $id],
+        );
+    }
+
+    public function assign(string $id, ?string $userId): void
+    {
+        $this->db->execute(
+            'UPDATE leads SET assigne_id = ?, attribue_at = IF(? IS NULL, NULL, NOW()) WHERE id = ?',
+            [$userId, $userId, $id],
+        );
+    }
+
+    public function updateNextAction(string $id, ?string $action, ?string $at): void
+    {
+        $this->db->execute(
+            'UPDATE leads SET prochaine_action = ?, prochaine_action_le = ? WHERE id = ?',
+            [$action, $at, $id],
+        );
+    }
+
+    public function addActivity(string $leadId, string $userId, CanalContact $canal, ResultatContact $resultat, ?string $note): void
+    {
+        $this->db->execute(
+            'INSERT INTO lead_activities (id, lead_id, user_id, canal, resultat, note) VALUES (?, ?, ?, ?, ?, ?)',
+            [Uuid::v7(), $leadId, $userId, $canal->value, $resultat->value, $note],
+        );
+        $this->db->execute('UPDATE leads SET dernier_contact_at = NOW() WHERE id = ?', [$leadId]);
+    }
+
+    /**
+     * @return list<array{canal: CanalContact, resultat: ResultatContact, note: ?string, auteur: ?string, created_at: string}>
+     */
+    public function activities(string $leadId): array
+    {
+        $rows = $this->db->fetchAll(
+            'SELECT a.canal, a.resultat, a.note, a.created_at, u.nom AS auteur
+             FROM lead_activities a LEFT JOIN users u ON u.id = a.user_id
+             WHERE a.lead_id = ? ORDER BY a.created_at DESC, a.id DESC',
+            [$leadId],
+        );
+
+        return array_map(static fn(array $row): array => [
+            'canal' => CanalContact::from((string) $row['canal']),
+            'resultat' => ResultatContact::from((string) $row['resultat']),
+            'note' => isset($row['note']) ? (string) $row['note'] : null,
+            'auteur' => isset($row['auteur']) ? (string) $row['auteur'] : null,
+            'created_at' => (string) $row['created_at'],
+        ], $rows);
+    }
+
+    public function createTestDrive(string $leadId, string $siteId, ?string $modele, ?string $dateSouhaitee): void
+    {
+        $this->db->execute(
+            'INSERT INTO test_drives (lead_id, site_id, modele, date_souhaitee, statut) VALUES (?, ?, ?, ?, ?)',
+            [$leadId, $siteId, $modele, $dateSouhaitee, StatutEssai::AConfirmer->value],
+        );
+    }
+
+    public function findTestDrive(string $leadId): ?TestDrive
+    {
+        $row = $this->db->fetchOne(
+            'SELECT t.*, u.nom AS confirme_par_nom FROM test_drives t LEFT JOIN users u ON u.id = t.confirme_par WHERE t.lead_id = ?',
+            [$leadId],
+        );
+
+        return $row === null ? null : TestDrive::fromRow($row);
+    }
+
+    public function updateTestDrive(string $leadId, StatutEssai $statut, ?string $datePrevue, ?string $note, ?string $confirmePar): void
+    {
+        $this->db->execute(
+            'UPDATE test_drives SET statut = ?, date_prevue = COALESCE(?, date_prevue), note = COALESCE(?, note),
+                confirme_par = COALESCE(?, confirme_par), confirme_at = IF(? IS NULL, confirme_at, NOW())
+             WHERE lead_id = ?',
+            [$statut->value, $datePrevue, $note, $confirmePar, $confirmePar, $leadId],
+        );
     }
 
     /**

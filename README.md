@@ -107,6 +107,16 @@ erreurs : `{ "statusCode": 422, "message": "…", "error": { "code": "VALIDATION
 - Double authentification TOTP (RFC 6238), secret chiffré avec `APP_KEY`, 8 codes de secours hachés.
 - Journal d'audit en ajout seul (`/audit`) : connexions, rôles, accès refusés, publications, suppressions, configuration. Jamais de mot de passe, jeton, secret, e-mail ni téléphone.
 
+## Prospects (lot 2)
+
+- **11 statuts** : Nouveau → Attribué → (À rappeler) → Contacté → Qualifié → Essai planifié → Essai réalisé → Devis envoyé → Négociation → Converti, ou Perdu (motif obligatoire, réouverture possible). Transitions dans `src/Shared/Enums/StatutLead.php`. Le tableau de bord les regroupe en 5 étapes (`PhaseLead`).
+- **Commercial** : ne voit que les demandes qui lui sont attribuées (liste, fiche, tableau de bord) ; une autre demande répond 404.
+- **Attribution** : à la main sur la fiche (Super Admin) ou automatique par règles (`/leads/regles` : site, type, agence ; un commercial désigné ou chacun son tour). Le commercial reçoit une notification interne (cloche), sans coordonnée du client dans le titre.
+- **Suivi** : « Noter un contact » (canal, résultat, note, prochaine action et échéance). Une demande pas encore jointe passe d'elle-même à « Contacté » ou « À rappeler ». Filtre « Relance en retard ».
+- **Doublons** : même numéro sur le même site sous 30 jours = demande créée et signalée. Formulaire identique renvoyé sous 10 minutes = aucune nouvelle demande (même identifiant renvoyé).
+- **Essais routiers** : une demande d'essai crée un essai « à confirmer » ; seul un utilisateur le confirme (date obligatoire), puis réalisé, absent ou annulé.
+- **Export CSV** (Super Admin) : filtres en cours, 5 000 lignes au plus, case de confirmation, ligne dans le journal d'audit (sans la recherche libre), formules neutralisées.
+
 ## Déploiement
 
 - La racine web du serveur doit être **`public/`** (jamais la racine du projet ; si c'est le cas par erreur, le `.htaccess`

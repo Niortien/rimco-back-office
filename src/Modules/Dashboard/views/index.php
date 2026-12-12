@@ -11,7 +11,7 @@
  * @var App\Modules\Dashboard\DashboardData $data
  */
 
-use App\Shared\Enums\StatutLead;
+use App\Shared\Enums\PhaseLead;
 
 $nombre = static fn (int $n): string => number_format($n, 0, ',', ' ');
 $pourcent = static fn (float $p): string => number_format($p, fmod($p, 1.0) === 0.0 ? 0 : 1, ',', '');
@@ -20,11 +20,11 @@ $plural = static fn (int $n, string $one, string $many): string => $n > 1 ? $man
 // Style de chaque statut, écrit en entier (jamais construit par concaténation : Tailwind ne le détecterait pas).
 // 'rect' : classes de la pastille SVG · 'swatch' : puce de la légende · 'text' : couleur du pourcentage dans la pastille.
 $styles = [
-    StatutLead::Nouveau->value => ['rect' => 'fill-primary', 'swatch' => 'bg-primary', 'text' => 'fill-white'],
-    StatutLead::Contacte->value => ['rect' => 'fill-graphite', 'swatch' => 'bg-graphite', 'text' => 'fill-white'],
-    StatutLead::RdvFixe->value => ['rect' => 'fill-surface/70', 'swatch' => 'hatch border border-slate bg-surface/70', 'text' => 'fill-ink'],
-    StatutLead::Gagne->value => ['rect' => 'fill-surface/50 stroke-ink', 'swatch' => 'border-2 border-ink bg-surface/50', 'text' => 'fill-ink'],
-    StatutLead::Perdu->value => ['rect' => 'fill-sand-deep', 'swatch' => 'bg-sand-deep', 'text' => 'fill-ink'],
+    PhaseLead::Nouveau->value => ['rect' => 'fill-primary', 'swatch' => 'bg-primary', 'text' => 'fill-white'],
+    PhaseLead::EnCours->value => ['rect' => 'fill-graphite', 'swatch' => 'bg-graphite', 'text' => 'fill-white'],
+    PhaseLead::Avance->value => ['rect' => 'fill-surface/70', 'swatch' => 'hatch border border-slate bg-surface/70', 'text' => 'fill-ink'],
+    PhaseLead::Converti->value => ['rect' => 'fill-surface/50 stroke-ink', 'swatch' => 'border-2 border-ink bg-surface/50', 'text' => 'fill-ink'],
+    PhaseLead::Perdu->value => ['rect' => 'fill-sand-deep', 'swatch' => 'bg-sand-deep', 'text' => 'fill-ink'],
 ];
 
 $pillsLabel = 'Répartition des demandes par statut : ' . implode(', ', array_map(
@@ -43,7 +43,7 @@ $funnelLabel = 'Entonnoir des demandes : ' . implode(', ', array_map(
 ));
 
 $conversionText = $pourcent($data->conversion);
-$gaugeLabel = 'Taux de conversion : ' . $conversionText . ' % (' . $data->gagne . ' gagnée' . ($data->gagne > 1 ? 's' : '') . ' sur ' . $data->total . ' demande' . ($data->total > 1 ? 's' : '') . ')';
+$gaugeLabel = 'Taux de conversion : ' . $conversionText . ' % (' . $data->gagne . ' convertie' . ($data->gagne > 1 ? 's' : '') . ' sur ' . $data->total . ' demande' . ($data->total > 1 ? 's' : '') . ')';
 $nouveauxRestants = max(0, $data->nouveau - count($data->recentNew));
 // Demandes encore ouvertes : les trois premières étapes de l'entonnoir (Nouveau, Contacté, Rendez-vous fixé)
 $enCours = array_sum(array_map(static fn (array $step): int => $step['count'], array_slice($data->funnel, 0, 3)));
@@ -75,7 +75,7 @@ $calendarPill = static function (App\Modules\Leads\Lead $lead) use ($shortTypes)
 $bigNumbers = [
     ['value' => $data->total, 'label' => 'Demandes', 'icon' => 'users'],
     ['value' => $data->nouveau, 'label' => 'À traiter', 'icon' => 'inbox'],
-    ['value' => $data->gagne, 'label' => 'Gagnées', 'icon' => 'trophy'],
+    ['value' => $data->gagne, 'label' => 'Converties', 'icon' => 'trophy'],
 ];
 ?>
 <h1 class="mb-6">Bonjour, <?= e($data->firstName) ?></h1>
@@ -94,7 +94,7 @@ $bigNumbers = [
                 <?php foreach ($data->statusRows as $row) : ?>
                     <g class="origin-left [transform-box:fill-box] motion-safe:animate-grow-x">
                         <rect x="<?= e($row['x']) ?>" y="0.75" width="<?= e($row['width']) ?>" height="42.5" rx="21.25" class="<?= e($styles[$row['statut']->value]['rect']) ?>" stroke-width="1.5"/>
-                        <?php if ($row['statut'] === StatutLead::RdvFixe) : ?>
+                        <?php if ($row['statut'] === PhaseLead::Avance) : ?>
                             <rect x="<?= e($row['x']) ?>" y="0.75" width="<?= e($row['width']) ?>" height="42.5" rx="21.25" fill="url(#hachure)" class="stroke-slate" stroke-width="1"/>
                         <?php endif ?>
                     </g>
@@ -194,7 +194,7 @@ $bigNumbers = [
     <section class="card motion-safe:animate-rise" aria-labelledby="conversion">
         <div class="flex items-start justify-between gap-3">
             <h2 id="conversion">Taux de conversion</h2>
-            <a class="icon-btn -mt-1 -mr-1" href="/leads?statut=GAGNE" aria-label="Voir les demandes gagnées"><?= $view->partial('partials/icon', ['name' => 'arrow-up-right', 'class' => 'size-5']) ?></a>
+            <a class="icon-btn -mt-1 -mr-1" href="/leads?statut=CONVERTI" aria-label="Voir les demandes converties"><?= $view->partial('partials/icon', ['name' => 'arrow-up-right', 'class' => 'size-5']) ?></a>
         </div>
         <div class="relative mx-auto aspect-square w-full max-w-[210px]">
             <svg class="size-full" viewBox="0 0 200 200" role="img" aria-label="<?= e($gaugeLabel) ?>">
@@ -209,10 +209,10 @@ $bigNumbers = [
             </svg>
             <div class="absolute inset-0 grid place-content-center text-center" aria-hidden="true">
                 <p class="m-0 text-[2.75rem] leading-none font-light tabular-nums"><?= e($conversionText) ?><span class="text-2xl">%</span></p>
-                <p class="mt-1 mb-0 text-[0.8125rem] text-muted">gagnées</p>
+                <p class="mt-1 mb-0 text-[0.8125rem] text-muted">converties</p>
             </div>
         </div>
-        <p class="mt-3 mb-0 text-center text-[0.8125rem] text-muted"><?= e($nombre($data->gagne)) ?> gagnée<?= $data->gagne > 1 ? 's' : '' ?> sur <?= e($nombre($data->total)) ?> demande<?= $data->total > 1 ? 's' : '' ?></p>
+        <p class="mt-3 mb-0 text-center text-[0.8125rem] text-muted"><?= e($nombre($data->gagne)) ?> convertie<?= $data->gagne > 1 ? 's' : '' ?> sur <?= e($nombre($data->total)) ?> demande<?= $data->total > 1 ? 's' : '' ?></p>
     </section>
 
     <?php /* ---- Entonnoir : barres segmentées, pourcentages au-dessus ---- */ ?>

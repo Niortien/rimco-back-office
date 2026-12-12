@@ -545,3 +545,10 @@ pour éviter un `/favicon.ico` en 404 traité par PHP à chaque page.
 
 Connexion : mot de passe → si MFA active, état « en attente » en session (5 min) → `/login/mfa` → session ouverte. Un rôle qui exige la MFA sans l'avoir est limité à `/compte/mfa` par `AuthMiddleware`.
 Tables ajoutées : `user_tokens` (empreintes SHA-256 des liens), `audit_logs` ; colonnes MFA sur `users`. Migration réversible `2026_12_12_000001_roles_audit_mfa.sql` (+ `.down.sql`).
+
+
+## Prospects (lot 2)
+
+Réception (`LeadService::createFromSite`, une transaction) : formulaire identique < 10 min → identifiant existant ; sinon création (téléphone normalisé, `doublon_de` si même numéro < 30 jours) → essai « à confirmer » si type ESSAI → `AssignmentService::pickAssignee` (règles du site verrouillées `FOR UPDATE`) → statut ATTRIBUE + notification.
+Périmètre : `LeadService::ownerScope()` = null (Super Admin, `leads.read_all`) ou l'id du commercial (`leads.read_assigned`), appliqué à la liste, à la fiche, à l'export et aux noms du tableau de bord.
+Tables : `lead_activities`, `assignment_rules`, `test_drives` (clé = demande), `notifications` ; colonnes `assigne_id`, `attribue_at`, `prochaine_action(_le)`, `dernier_contact_at`, `motif_perte`, `doublon_de` sur `leads`. Migration réversible `2026_12_12_000002_prospects.sql` (+ `.down.sql`).
