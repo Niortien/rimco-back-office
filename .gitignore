@@ -1,0 +1,32 @@
+/vendor/
+/node_modules/
+
+# Secrets : seuls les modèles sans valeurs réelles sont versionnés
+/.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Sauvegardes et exports de base : contiennent les données des clients
+/storage/backups/*
+!/storage/backups/.gitkeep
+*.sql.gz
+*.sql.gz.enc
+*.dump
+/*.sql
+
+/storage/cache/*
+!/storage/cache/.gitkeep
+/storage/logs/*
+!/storage/logs/.gitkeep
+/public/media/*
+!/public/media/.htaccess
+/.phpunit.cache/
+/.php-cs-fixer.cache
+/.phpstan/
+
+# Réglages locaux de Claude Code
+/.claude/settings.local.json

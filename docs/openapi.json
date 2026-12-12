@@ -1,0 +1,1615 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "RIMCO — API du back-office partagé",
+    "version": "1.0.0",
+    "description": "API utilisée par les sites des marques RIMCO MOTORS (formulaires, rendez-vous d'atelier, images, catalogue véhicules, articles et pages) et endpoints JSON du back-office (tableaux).\n\n**Enveloppe de réponse** : `{ data, meta, timestamp }`.\n**Erreurs** : `{ statusCode, message, error: { code, message, details } }`.\n\nCette spécification est vérifiée par un test (`tests/Unit/Docs/OpenApiContractTest.php`) : une route ajoutée au code sans être documentée ici fait échouer les tests."
+  },
+  "servers": [
+    { "url": "/", "description": "Ce back-office" }
+  ],
+  "tags": [
+    { "name": "Sites", "description": "API des sites publics — authentification par clé de site (header X-Site-Key)" },
+    { "name": "Back-office", "description": "Endpoints JSON des écrans du back-office — authentification par session (être connecté)" }
+  ],
+  "paths": {
+    "/api/v1/site": {
+      "get": {
+        "tags": ["Sites"],
+        "summary": "Informations du site appelant",
+        "description": "Permet aussi à un site de vérifier que sa clé est valide.",
+        "operationId": "getSite",
+        "security": [{ "siteKey": [] }],
+        "responses": {
+          "200": {
+            "description": "Le site correspondant à la clé",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SiteEnvelope" } } }
+          },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" }
+        }
+      }
+    },
+    "/api/v1/leads": {
+      "post": {
+        "tags": ["Sites"],
+        "summary": "Enregistrer une demande (formulaire d'un site)",
+        "description": "Devis, essai, rendez-vous SAV, location ou contact.\n\nLimites : 5 demandes par visiteur toutes les 10 minutes, et 300 par heure pour l'ensemble du site. Le visiteur est identifié par l'en-tête `X-Client-IP` : le site doit y transmettre l'adresse IP de son visiteur (sinon tous ses visiteurs partagent la limite de 5 de son serveur).\n\nChamp piège `website` : s'il est rempli (robot), la réponse est identique mais rien n'est enregistré.",
+        "operationId": "createLead",
+        "security": [{ "siteKey": [] }],
+        "parameters": [
+          {
+            "name": "X-Client-IP",
+            "in": "header",
+            "required": false,
+            "description": "Adresse IP du visiteur qui a rempli le formulaire (IPv4 ou IPv6). Une valeur invalide est ignorée.",
+            "schema": { "type": "string", "example": "102.67.45.12" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LeadCreate" },
+              "example": {
+                "type": "ESSAI",
+                "prenom": "Awa",
+                "nom": "Koné",
+                "telephone": "+225 07 08 09 10 11",
+                "email": "awa@example.ci",
+                "modele": "Sportage",
+                "agence": "Cocody (Bd Mitterrand)",
+                "dateSouhaitee": "2026-11-20",
+                "utmSource": "facebook",
+                "utmCampaign": "sportage-novembre",
+                "consentement": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Demande reçue",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LeadCreatedEnvelope" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidJson" },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" },
+          "422": { "$ref": "#/components/responses/ValidationFailed" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/v1/rendez-vous": {
+      "post": {
+        "tags": ["Sites"],
+        "summary": "Prendre rendez-vous à l'atelier (formulaire d'un site)",
+        "description": "Révision, vidange, diagnostic, carrosserie, garantie, rappel… Le rendez-vous arrive au statut `DEMANDE` dans le module Entretien du back-office ; l'atelier confirme ensuite le créneau.\n\nRègles : `dateSouhaitee` obligatoire, ni passée ni à plus d'un an ; `consentement` doit valoir `true`. Les types d'intervention à proposer sont donnés par `GET /api/v1/entretien/types`.\n\nLimites : 5 demandes par visiteur toutes les 10 minutes, et 300 par heure pour l'ensemble du site (compteurs distincts de ceux de `POST /api/v1/leads`). Le visiteur est identifié par l'en-tête `X-Client-IP`.\n\nChamp piège `website` : s'il est rempli (robot), la réponse est identique mais rien n'est enregistré.",
+        "operationId": "createRendezVous",
+        "security": [{ "siteKey": [] }],
+        "parameters": [
+          {
+            "name": "X-Client-IP",
+            "in": "header",
+            "required": false,
+            "description": "Adresse IP du visiteur qui a rempli le formulaire (IPv4 ou IPv6). Une valeur invalide est ignorée.",
+            "schema": { "type": "string", "example": "102.67.45.12" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RendezVousCreate" },
+              "example": {
+                "type": "REVISION",
+                "prenom": "Adjoua",
+                "nom": "Kouassi",
+                "telephone": "+225 07 08 09 10 11",
+                "email": "adjoua@example.ci",
+                "vehicule": "Kia Sportage",
+                "immatriculation": "4521 GH 01",
+                "kilometrage": 30000,
+                "annee": 2022,
+                "dateSouhaitee": "2026-11-24",
+                "heureSouhaitee": "09:30",
+                "agence": "Atelier Marcory – Zone 4",
+                "message": "Révision des 30 000 km, bruit à l'arrière.",
+                "consentement": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Rendez-vous reçu",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LeadCreatedEnvelope" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidJson" },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" },
+          "422": { "$ref": "#/components/responses/ValidationFailed" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/api/v1/entretien/types": {
+      "get": {
+        "tags": ["Sites"],
+        "summary": "Types d'intervention proposés (liste du formulaire « Prendre rendez-vous »)",
+        "description": "Valeur à envoyer dans `type`, libellé à afficher et durée d'atelier habituelle (minutes, indicative).",
+        "operationId": "listTypesIntervention",
+        "security": [{ "siteKey": [] }],
+        "responses": {
+          "200": {
+            "description": "Les types d'intervention",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TypesInterventionEnvelope" } } }
+          },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" }
+        }
+      }
+    },
+    "/api/v1/medias/{id}": {
+      "get": {
+        "tags": ["Sites"],
+        "summary": "Une image prête à afficher",
+        "description": "Retourne tout ce qu'il faut pour une balise `<img srcset>` : versions WebP, dimensions (évite les sauts de mise en page) et aperçu flou (LQIP). Une image est visible par un site si elle est partagée ou si elle lui appartient.",
+        "operationId": "getMedia",
+        "security": [{ "siteKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/UuidPath" }],
+        "responses": {
+          "200": {
+            "description": "L'image",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaEnvelope" } } }
+          },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/marques": {
+      "get": {
+        "tags": ["Sites"],
+        "summary": "Marques affichées par le site",
+        "description": "Marques **actives** liées au site appelant (kia-ci.com : Kia ; rimco-motors.com : toutes), dans l'ordre choisi dans le back-office. `nombreModeles` compte les modèles publiés. Le logo a la même forme que `GET /api/v1/medias/{id}`.",
+        "operationId": "listMarques",
+        "security": [{ "siteKey": [] }],
+        "responses": {
+          "200": {
+            "description": "Les marques du site (liste éventuellement vide)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MarquesEnvelope" } } }
+          },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" }
+        }
+      }
+    },
+    "/api/v1/marques/{marque}/modeles": {
+      "get": {
+        "tags": ["Sites"],
+        "summary": "Modèles publiés d'une marque",
+        "description": "Modèles au statut `PUBLIE` d'une marque affichée par le site, avec leur prix « à partir de » (plus bas prix des versions actives, en FCFA ; `null` = prix sur demande). Marque inconnue, désactivée ou non liée au site : 404.",
+        "operationId": "listModeles",
+        "security": [{ "siteKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/MarqueSlug" },
+          { "name": "categorie", "in": "query", "description": "Filtrer par catégorie", "schema": { "$ref": "#/components/schemas/CategorieVehicule" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Les modèles publiés (liste éventuellement vide) ; la marque est rappelée dans `meta.marque`",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelesEnvelope" } } }
+          },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationFailed" }
+        }
+      }
+    },
+    "/api/v1/marques/{marque}/modeles/{modele}": {
+      "get": {
+        "tags": ["Sites"],
+        "summary": "Fiche complète d'un modèle",
+        "description": "Fiche d'un modèle publié : description, image principale, galerie (dans l'ordre), versions actives avec prix, motorisation et équipements. L'adresse suit celle des sites (`/kia/sportage`). Brouillon, modèle archivé ou marque non liée au site : 404.",
+        "operationId": "getModele",
+        "security": [{ "siteKey": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/MarqueSlug" },
+          { "name": "modele", "in": "path", "required": true, "description": "Slug du modèle (unique dans la marque)", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,80}$" }, "example": "sportage" }
+        ],
+        "responses": {
+          "200": {
+            "description": "La fiche du modèle",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModeleEnvelope" } } }
+          },
+          "401": { "$ref": "#/components/responses/InvalidApiKey" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/articles": {
+      "get": {
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Articles en ligne du site (actualités, promotions, événements, conseils)",
+        "description": "Seulement les articles du site appelant au statut `PUBLIE`, dont la date de publication est atteinte (`publieLe` ≤ maintenant) et la date de fin pas encore atteinte (`finLe` absente ou future). Brouillons, articles archivés, planifiés ou expirés n'apparaissent jamais. Les plus récents d'abord. Le corps n'est pas inclus (voir la fiche).",
+        "operationId": "listArticles",
+        "security": [
+          {
+            "siteKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Filtrer par type",
+            "schema": {
+              "$ref": "#/components/schemas/TypeArticle"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Articles par page (50 maximum)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 12
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une page d'articles (liste éventuellement vide)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticlesEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidApiKey"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/api/v1/articles/{slug}": {
+      "get": {
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Un article en ligne : texte source (Markdown restreint) et HTML sûr",
+        "description": "`corpsHtml` est produit par le back-office à partir de `corps` : tout le texte est échappé, seules les balises `h2`, `h3`, `p`, `br`, `ul`, `ol`, `li`, `strong`, `em` et `a href` (http(s), mailto, tel ou chemin `/…`) sont générées. Il peut être inséré tel quel dans la page. Article d'un autre site, brouillon, archivé, planifié ou expiré : 404.",
+        "operationId": "showArticle",
+        "security": [
+          {
+            "siteKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug de l'article (champ `slug` de la liste)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,120}$"
+            },
+            "example": "offre-fin-annee-sportage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "L'article",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidApiKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/pages": {
+      "get": {
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Pages publiées du site (liste légère : menu, plan du site)",
+        "description": "Pages au statut `PUBLIE` du site appelant, dans l'ordre choisi dans le back-office.",
+        "operationId": "listPages",
+        "security": [
+          {
+            "siteKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Les pages publiées",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagesEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidApiKey"
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{slug}": {
+      "get": {
+        "tags": [
+          "Sites"
+        ],
+        "summary": "Une page publiée : texte source, HTML sûr et référencement",
+        "description": "Même règles que pour un article (`corpsHtml` sûr). `seoTitre` vaut le titre de la page s'il n'a pas été saisi. Page d'un autre site, brouillon ou archivée : 404.",
+        "operationId": "showPage",
+        "security": [
+          {
+            "siteKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug de la page",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,120}$"
+            },
+            "example": "a-propos"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidApiKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/contenu": {
+      "get": {
+        "tags": [
+          "Back-office"
+        ],
+        "summary": "Liste paginée des articles (tableau)",
+        "description": "Envoyer `Accept: application/json`. Tous statuts confondus ; seulement les articles des sites de l'utilisateur connecté (tous pour un administrateur). `etat` est l'état réel calculé (planifié, en ligne, expiré…).",
+        "operationId": "listContenuArticles",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Recherche (titre, chapô, adresse)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "site",
+            "in": "query",
+            "description": "Identifiant de site",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TypeArticle"
+            }
+          },
+          {
+            "name": "statut",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/StatutPublication"
+            }
+          },
+          {
+            "name": "tri",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "titre",
+                "site",
+                "type",
+                "statut",
+                "publieLe",
+                "updatedAt"
+              ],
+              "default": "updatedAt"
+            }
+          },
+          {
+            "name": "ordre",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une page d'articles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticlePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/contenu/pages": {
+      "get": {
+        "tags": [
+          "Back-office"
+        ],
+        "summary": "Liste paginée des pages (tableau)",
+        "description": "Envoyer `Accept: application/json`. Seulement les pages des sites de l'utilisateur connecté.",
+        "operationId": "listContenuPages",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Recherche (titre, adresse)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "site",
+            "in": "query",
+            "description": "Identifiant de site",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "statut",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/StatutPublication"
+            }
+          },
+          {
+            "name": "tri",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "titre",
+                "site",
+                "slug",
+                "statut",
+                "ordre",
+                "updatedAt"
+              ],
+              "default": "site"
+            }
+          },
+          {
+            "name": "ordre",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une page de pages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRowPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/contenu/apercu": {
+      "post": {
+        "tags": [
+          "Back-office"
+        ],
+        "summary": "Aperçu du texte d'un article ou d'une page (Markdown restreint → HTML sûr)",
+        "description": "Utilisé par le bouton « Aperçu » des formulaires. Même conversion que `corpsHtml` dans l'API des sites. Exige le jeton CSRF (header `X-CSRF-Token`).",
+        "operationId": "apercuContenu",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "corps": {
+                    "type": "string",
+                    "maxLength": 50000,
+                    "examples": [
+                      "## Titre\n\nUn **mot** et un [lien](https://kia-ci.com)."
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTML sûr",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "html": {
+                          "type": "string",
+                          "examples": [
+                            "<h2>Titre</h2>\n<p>Un <strong>mot</strong> et un <a href=\"https://kia-ci.com\">lien</a>.</p>"
+                          ]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/entretien": {
+      "get": {
+        "tags": ["Back-office"],
+        "summary": "Liste paginée des rendez-vous d'atelier (tableau du module Entretien)",
+        "description": "Envoyer `Accept: application/json` (sinon la page HTML, avec le planning de la semaine, est renvoyée). Ne retourne que les rendez-vous des sites visibles par l'utilisateur connecté. Tri `creneau` = créneau confirmé, sinon date souhaitée.",
+        "operationId": "listRendezVous",
+        "security": [{ "session": [] }],
+        "parameters": [
+          { "name": "q", "in": "query", "description": "Recherche (nom, prénom, téléphone, immatriculation — espaces et tirets ignorés)", "schema": { "type": "string", "maxLength": 100 } },
+          { "name": "site", "in": "query", "description": "Identifiant de site", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "statut", "in": "query", "schema": { "$ref": "#/components/schemas/StatutRendezVous" } },
+          { "name": "type", "in": "query", "schema": { "$ref": "#/components/schemas/TypeIntervention" } },
+          { "name": "tri", "in": "query", "schema": { "type": "string", "enum": ["creneau", "client", "immatriculation", "type", "site", "statut", "createdAt"], "default": "creneau" } },
+          { "$ref": "#/components/parameters/Ordre" },
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une page de rendez-vous",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RendezVousPage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "422": { "$ref": "#/components/responses/ValidationFailed" }
+        }
+      }
+    },
+    "/leads": {
+      "get": {
+        "tags": ["Back-office"],
+        "summary": "Liste paginée des demandes (tableau)",
+        "description": "Envoyer `Accept: application/json` (sinon la page HTML est renvoyée). Ne retourne que les demandes des sites visibles par l'utilisateur connecté.",
+        "operationId": "listLeads",
+        "security": [{ "session": [] }],
+        "parameters": [
+          { "name": "q", "in": "query", "description": "Recherche (nom, prénom, téléphone, e-mail)", "schema": { "type": "string", "maxLength": 100 } },
+          { "name": "site", "in": "query", "description": "Identifiant de site", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "type", "in": "query", "schema": { "$ref": "#/components/schemas/TypeLead" } },
+          { "name": "statut", "in": "query", "schema": { "$ref": "#/components/schemas/StatutLead" } },
+          { "name": "tri", "in": "query", "schema": { "type": "string", "enum": ["createdAt", "client", "type", "site", "statut"], "default": "createdAt" } },
+          { "$ref": "#/components/parameters/Ordre" },
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une page de demandes",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LeadPage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "422": { "$ref": "#/components/responses/ValidationFailed" }
+        }
+      }
+    },
+    "/medias": {
+      "get": {
+        "tags": ["Back-office"],
+        "summary": "Liste paginée des images (tableau de la médiathèque)",
+        "description": "Envoyer `Accept: application/json`. Retourne les images partagées et celles des sites visibles par l'utilisateur connecté.",
+        "operationId": "listMedias",
+        "security": [{ "session": [] }],
+        "parameters": [
+          { "name": "q", "in": "query", "description": "Recherche (description, nom du fichier)", "schema": { "type": "string", "maxLength": 100 } },
+          { "name": "site", "in": "query", "description": "Identifiant de site, ou `partage` pour les images communes à tous les sites", "schema": { "type": "string" } },
+          { "name": "tri", "in": "query", "schema": { "type": "string", "enum": ["createdAt", "alt", "nom", "dimensions", "site"], "default": "createdAt" } },
+          { "$ref": "#/components/parameters/Ordre" },
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une page d'images",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaPage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "422": { "$ref": "#/components/responses/ValidationFailed" }
+        }
+      }
+    },
+    "/catalogue": {
+      "get": {
+        "tags": ["Back-office"],
+        "summary": "Liste paginée des modèles du catalogue (tableau)",
+        "description": "Envoyer `Accept: application/json`. Tous statuts confondus ; ne retourne que les modèles des marques affichées par les sites de l'utilisateur connecté (toutes pour un administrateur).",
+        "operationId": "listCatalogue",
+        "security": [{ "session": [] }],
+        "parameters": [
+          { "name": "q", "in": "query", "description": "Recherche (nom, accroche, marque)", "schema": { "type": "string", "maxLength": 100 } },
+          { "name": "marque", "in": "query", "description": "Identifiant de marque", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "categorie", "in": "query", "schema": { "$ref": "#/components/schemas/CategorieVehicule" } },
+          { "name": "statut", "in": "query", "schema": { "$ref": "#/components/schemas/StatutPublication" } },
+          { "name": "tri", "in": "query", "schema": { "type": "string", "enum": ["marque", "nom", "categorie", "statut", "versions", "prix", "updatedAt"], "default": "marque" } },
+          { "name": "ordre", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "asc" } },
+          { "$ref": "#/components/parameters/Page" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Une page de modèles",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelePage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthenticated" },
+          "422": { "$ref": "#/components/responses/ValidationFailed" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "siteKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Site-Key",
+        "description": "Clé du site (créée avec `php bin/console.php site:create`). À garder côté serveur, jamais dans le navigateur."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "rimco_bo",
+        "description": "Session du back-office (se connecter sur /login)."
+      }
+    },
+    "parameters": {
+      "UuidPath": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "format": "uuid" },
+        "description": "Identifiant UUID v7"
+      },
+      "Ordre": { "name": "ordre", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" } },
+      "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+      "Limit": { "name": "limit", "in": "query", "description": "Lignes par page (100 maximum)", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } },
+      "MarqueSlug": {
+        "name": "marque",
+        "in": "path",
+        "required": true,
+        "description": "Slug de la marque (champ `slug` de `GET /api/v1/marques`)",
+        "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,80}$" },
+        "example": "kia"
+      }
+    },
+    "responses": {
+      "InvalidApiKey": {
+        "description": "Clé de site absente ou invalide (code INVALID_API_KEY)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthenticated": {
+        "description": "Utilisateur non connecté (code UNAUTHENTICATED)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "InvalidJson": {
+        "description": "Corps de requête qui n'est pas un objet JSON (code INVALID_JSON)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotFound": {
+        "description": "Introuvable, ou non visible par l'appelant (code NOT_FOUND)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "ValidationFailed": {
+        "description": "Données invalides (code VALIDATION_FAILED) : un message par champ dans error.details.fields",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": {
+              "statusCode": 422,
+              "message": "Certaines informations sont invalides.",
+              "error": {
+                "code": "VALIDATION_FAILED",
+                "message": "Certaines informations sont invalides.",
+                "details": { "fields": { "telephone": "Numéro de téléphone invalide.", "consentement": "Le consentement est obligatoire pour être recontacté." } }
+              },
+              "timestamp": "2026-11-08T14:31:17+00:00"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Trop de requêtes (code TOO_MANY_REQUESTS)",
+        "headers": { "Retry-After": { "description": "Secondes à attendre", "schema": { "type": "integer" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "TypeArticle": {
+        "type": "string",
+        "enum": [
+          "ACTUALITE",
+          "PROMOTION",
+          "EVENEMENT",
+          "CONSEIL"
+        ]
+      },
+      "EtatArticle": {
+        "type": "string",
+        "description": "État réel calculé à partir du statut et des dates (jamais stocké)",
+        "enum": [
+          "BROUILLON",
+          "PLANIFIE",
+          "EN_LIGNE",
+          "EXPIRE",
+          "ARCHIVE"
+        ]
+      },
+      "ArticleResume": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "examples": [
+              "offre-fin-annee-sportage"
+            ]
+          },
+          "type": {
+            "$ref": "#/components/schemas/TypeArticle"
+          },
+          "typeLabel": {
+            "type": "string",
+            "examples": [
+              "Promotion"
+            ]
+          },
+          "titre": {
+            "type": "string"
+          },
+          "chapo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Résumé affiché dans les listes"
+          },
+          "image": {
+            "$ref": "#/components/schemas/MediaOuNull"
+          },
+          "publieLe": {
+            "type": "string",
+            "format": "date-time",
+            "examples": [
+              "2026-11-10T08:00:00+00:00"
+            ]
+          },
+          "finLe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Fin d'une promotion ou d'un événement (l'article disparaît à cette date)"
+          },
+          "modele": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Modèle du catalogue concerné (promotion), s'il est publié et affiché par le site",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "examples": [
+                      "sportage"
+                    ]
+                  },
+                  "nom": {
+                    "type": "string",
+                    "examples": [
+                      "Sportage"
+                    ]
+                  },
+                  "marque": {
+                    "type": "object",
+                    "properties": {
+                      "slug": {
+                        "type": "string",
+                        "examples": [
+                          "kia"
+                        ]
+                      },
+                      "nom": {
+                        "type": "string",
+                        "examples": [
+                          "Kia"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ArticleFiche": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ArticleResume"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "corps": {
+                "type": "string",
+                "description": "Texte source (Markdown restreint)"
+              },
+              "corpsHtml": {
+                "type": "string",
+                "description": "HTML sûr généré par le back-office (insérable tel quel)",
+                "examples": [
+                  "<h2>L'offre</h2>\n<p>Jusqu'à <strong>1 500 000 FCFA</strong> de remise.</p>"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ArticlesEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleResume"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ArticleEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ArticleFiche"
+          },
+          "meta": {
+            "type": "object"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageResume": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "examples": [
+              "a-propos"
+            ]
+          },
+          "titre": {
+            "type": "string",
+            "examples": [
+              "À propos"
+            ]
+          },
+          "ordre": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageFiche": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "titre": {
+            "type": "string"
+          },
+          "seoTitre": {
+            "type": "string",
+            "description": "Balise <title> (titre de la page si non saisi)"
+          },
+          "metaDescription": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image": {
+            "$ref": "#/components/schemas/MediaOuNull"
+          },
+          "corps": {
+            "type": "string",
+            "description": "Texte source (Markdown restreint)"
+          },
+          "corpsHtml": {
+            "type": "string",
+            "description": "HTML sûr généré par le back-office (insérable tel quel)",
+            "examples": [
+              "<h2>L'offre</h2>\n<p>Jusqu'à <strong>1 500 000 FCFA</strong> de remise.</p>"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PagesEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageResume"
+            }
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              }
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PageFiche"
+          },
+          "meta": {
+            "type": "object"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ArticleRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "titre": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string",
+            "description": "Nom du site"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TypeArticle"
+          },
+          "typeLabel": {
+            "type": "string"
+          },
+          "statut": {
+            "$ref": "#/components/schemas/StatutPublication"
+          },
+          "statutLabel": {
+            "type": "string"
+          },
+          "etat": {
+            "$ref": "#/components/schemas/EtatArticle"
+          },
+          "etatLabel": {
+            "type": "string",
+            "examples": [
+              "Planifié"
+            ]
+          },
+          "publieLe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "examples": [
+              "2026-11-26 08:00:00"
+            ]
+          },
+          "finLe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "examples": [
+              "2026-11-16 14:32:10"
+            ]
+          }
+        }
+      },
+      "ArticlePage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleRow"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PageRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "titre": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "statut": {
+            "$ref": "#/components/schemas/StatutPublication"
+          },
+          "statutLabel": {
+            "type": "string"
+          },
+          "ordre": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "PageRowPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageRow"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TypeIntervention": {
+        "type": "string",
+        "enum": ["REVISION", "VIDANGE", "DIAGNOSTIC", "FREINAGE", "PNEUS", "CLIMATISATION", "CARROSSERIE", "GARANTIE", "RAPPEL", "AUTRE"],
+        "description": "Nature d'un rendez-vous d'atelier. Libellés : GET /api/v1/entretien/types."
+      },
+      "StatutRendezVous": {
+        "type": "string",
+        "enum": ["DEMANDE", "CONFIRME", "EN_ATELIER", "TERMINE", "RESTITUE", "ANNULE", "ABSENT"],
+        "description": "DEMANDE → CONFIRME → EN_ATELIER → TERMINE → RESTITUE ; ANNULE depuis DEMANDE ou CONFIRME ; ABSENT depuis CONFIRME ; ANNULE et ABSENT peuvent être rouverts (DEMANDE) ; TERMINE peut revenir EN_ATELIER."
+      },
+      "RendezVousCreate": {
+        "type": "object",
+        "required": ["type", "prenom", "nom", "telephone", "dateSouhaitee", "consentement"],
+        "properties": {
+          "type": { "$ref": "#/components/schemas/TypeIntervention" },
+          "prenom": { "type": "string", "maxLength": 80 },
+          "nom": { "type": "string", "maxLength": 80 },
+          "telephone": { "type": "string", "maxLength": 20, "description": "Chiffres, espaces, points ou tirets ; « + » initial accepté. Normalisé sans séparateurs." },
+          "email": { "type": ["string", "null"], "format": "email", "maxLength": 190 },
+          "vehicule": { "type": ["string", "null"], "maxLength": 120, "description": "Marque et modèle en texte libre" },
+          "immatriculation": { "type": ["string", "null"], "maxLength": 20, "description": "Lettres, chiffres, espaces, tirets (« 1234 AB 01 ») ; enregistrée en majuscules." },
+          "kilometrage": { "type": ["integer", "null"], "minimum": 0, "maximum": 2000000 },
+          "annee": { "type": ["integer", "null"], "minimum": 1950, "description": "Au plus l'année prochaine" },
+          "dateSouhaitee": { "type": "string", "format": "date", "description": "Ni passée ni à plus de 365 jours" },
+          "heureSouhaitee": { "type": ["string", "null"], "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "examples": ["09:30"] },
+          "agence": { "type": ["string", "null"], "maxLength": 120 },
+          "message": { "type": ["string", "null"], "maxLength": 2000 },
+          "consentement": { "type": "boolean", "description": "Doit valoir true (consentement à être recontacté)." },
+          "website": { "type": "string", "description": "Champ piège anti-robots : toujours vide pour un humain." }
+        }
+      },
+      "TypeInterventionItem": {
+        "type": "object",
+        "properties": {
+          "value": { "$ref": "#/components/schemas/TypeIntervention" },
+          "label": { "type": "string", "examples": ["Révision"] },
+          "dureeMinutes": { "type": "integer", "examples": [120] }
+        }
+      },
+      "TypesInterventionEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/TypeInterventionItem" } },
+          "meta": { "type": "object", "properties": { "total": { "type": "integer" } } },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "RendezVousRow": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "creneau": { "type": ["string", "null"], "description": "Jour (AAAA-MM-JJ) du créneau confirmé, sinon date souhaitée", "examples": ["2026-11-18"] },
+          "heure": { "type": ["string", "null"], "examples": ["14:00"] },
+          "confirme": { "type": "string", "enum": ["0", "1"], "description": "1 = créneau confirmé par l'atelier" },
+          "client": { "type": "string" },
+          "telephone": { "type": "string" },
+          "vehicule": { "type": ["string", "null"] },
+          "immatriculation": { "type": ["string", "null"] },
+          "type": { "$ref": "#/components/schemas/TypeIntervention" },
+          "typeLabel": { "type": "string" },
+          "site": { "type": "string" },
+          "statut": { "$ref": "#/components/schemas/StatutRendezVous" },
+          "statutLabel": { "type": "string" },
+          "assigne": { "type": ["string", "null"] },
+          "createdAt": { "type": "string", "examples": ["2026-11-16 09:15:00"] }
+        }
+      },
+      "RendezVousPage": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/RendezVousRow" } },
+          "meta": { "$ref": "#/components/schemas/Meta" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TypeLead": {
+        "type": "string",
+        "enum": ["DEVIS", "ESSAI", "SAV", "LOCATION", "CONTACT"],
+        "description": "DEVIS : demande de devis · ESSAI : demande d'essai · SAV : rendez-vous atelier · LOCATION · CONTACT"
+      },
+      "StatutLead": {
+        "type": "string",
+        "enum": ["NOUVEAU", "CONTACTE", "RDV_FIXE", "GAGNE", "PERDU"]
+      },
+      "Meta": {
+        "type": "object",
+        "properties": {
+          "page": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "total": { "type": "integer" },
+          "totalPages": { "type": "integer" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["statusCode", "message", "error", "timestamp"],
+        "properties": {
+          "statusCode": { "type": "integer" },
+          "message": { "type": "string" },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "examples": ["VALIDATION_FAILED", "INVALID_API_KEY", "NOT_FOUND", "TOO_MANY_REQUESTS"] },
+              "message": { "type": "string" },
+              "details": { "type": "object", "additionalProperties": true }
+            }
+          },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Site": {
+        "type": "object",
+        "required": ["code", "nom", "domaine"],
+        "properties": {
+          "code": { "type": "string", "examples": ["kia"] },
+          "nom": { "type": "string", "examples": ["Kia Côte d'Ivoire"] },
+          "domaine": { "type": "string", "examples": ["kia-ci.com"] }
+        }
+      },
+      "SiteEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": { "$ref": "#/components/schemas/Site" },
+          "meta": { "$ref": "#/components/schemas/Meta" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "LeadCreate": {
+        "type": "object",
+        "required": ["type", "prenom", "nom", "telephone", "consentement"],
+        "properties": {
+          "type": { "$ref": "#/components/schemas/TypeLead" },
+          "prenom": { "type": "string", "maxLength": 80 },
+          "nom": { "type": "string", "maxLength": 80 },
+          "telephone": { "type": "string", "maxLength": 20, "description": "Chiffres, espaces, points ou tirets ; « + » initial accepté. Normalisé sans séparateurs." },
+          "email": { "type": ["string", "null"], "format": "email", "maxLength": 190 },
+          "modele": { "type": ["string", "null"], "maxLength": 120 },
+          "agence": { "type": ["string", "null"], "maxLength": 120 },
+          "message": { "type": ["string", "null"], "maxLength": 2000 },
+          "dateSouhaitee": { "type": ["string", "null"], "format": "date" },
+          "utmSource": { "type": ["string", "null"], "maxLength": 100 },
+          "utmMedium": { "type": ["string", "null"], "maxLength": 100 },
+          "utmCampaign": { "type": ["string", "null"], "maxLength": 100 },
+          "consentement": { "type": "boolean", "description": "Doit valoir true (consentement à être recontacté)." },
+          "website": { "type": "string", "description": "Champ piège anti-robots : toujours vide pour un humain." }
+        }
+      },
+      "LeadCreatedEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "recu": { "type": "boolean", "const": true }
+            }
+          },
+          "meta": { "$ref": "#/components/schemas/Meta" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "LeadRow": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "createdAt": { "type": "string", "examples": ["2026-11-08 14:32:10"] },
+          "client": { "type": "string" },
+          "telephone": { "type": "string" },
+          "type": { "$ref": "#/components/schemas/TypeLead" },
+          "typeLabel": { "type": "string" },
+          "site": { "type": "string" },
+          "statut": { "$ref": "#/components/schemas/StatutLead" },
+          "statutLabel": { "type": "string" }
+        }
+      },
+      "LeadPage": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/LeadRow" } },
+          "meta": { "$ref": "#/components/schemas/Meta" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Media": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "alt": { "type": "string" },
+          "width": { "type": "integer" },
+          "height": { "type": "integer" },
+          "src": { "type": "string", "format": "uri", "description": "Version par défaut (la plus proche de 800 px)" },
+          "srcset": { "type": "string", "examples": [".../400.webp 400w, .../800.webp 800w"] },
+          "lqip": { "type": "string", "description": "Aperçu flou en data URI (quelques centaines d'octets)" }
+        }
+      },
+      "MediaEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": { "$ref": "#/components/schemas/Media" },
+          "meta": { "$ref": "#/components/schemas/Meta" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MediaRow": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Media" },
+          {
+            "type": "object",
+            "properties": {
+              "nom": { "type": "string", "description": "Nom du fichier envoyé" },
+              "dimensions": { "type": "string", "examples": ["2560 × 1600"] },
+              "site": { "type": "string", "description": "Nom du site, ou « Tous les sites » pour une image partagée" },
+              "createdAt": { "type": "string" }
+            }
+          }
+        ]
+      },
+      "MediaPage": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/MediaRow" } },
+          "meta": { "$ref": "#/components/schemas/Meta" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CategorieVehicule": {
+        "type": "string",
+        "enum": ["CITADINE", "BERLINE", "SUV", "MONOSPACE", "PICKUP", "UTILITAIRE"]
+      },
+      "StatutPublication": {
+        "type": "string",
+        "enum": ["BROUILLON", "PUBLIE", "ARCHIVE"],
+        "description": "Seuls les modèles PUBLIE sont servis aux sites"
+      },
+      "Carburant": {
+        "type": "string",
+        "enum": ["ESSENCE", "DIESEL", "HYBRIDE", "ELECTRIQUE"]
+      },
+      "Boite": {
+        "type": "string",
+        "enum": ["MANUELLE", "AUTOMATIQUE"]
+      },
+      "Prix": {
+        "type": ["integer", "null"],
+        "minimum": 0,
+        "description": "Prix TTC en francs CFA (XOF, sans décimales). null = « prix sur demande »",
+        "examples": [24900000, null]
+      },
+      "MediaOuNull": {
+        "oneOf": [{ "$ref": "#/components/schemas/Media" }, { "type": "null" }]
+      },
+      "Marque": {
+        "type": "object",
+        "properties": {
+          "slug": { "type": "string", "examples": ["kia"] },
+          "nom": { "type": "string", "examples": ["Kia"] },
+          "description": { "type": ["string", "null"] },
+          "logo": { "$ref": "#/components/schemas/MediaOuNull" },
+          "nombreModeles": { "type": "integer", "description": "Nombre de modèles publiés" }
+        }
+      },
+      "MarquesEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/Marque" } },
+          "meta": { "type": "object", "properties": { "total": { "type": "integer" } } },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ModeleResume": {
+        "type": "object",
+        "properties": {
+          "slug": { "type": "string", "examples": ["sportage"] },
+          "nom": { "type": "string", "examples": ["Sportage"] },
+          "categorie": { "$ref": "#/components/schemas/CategorieVehicule" },
+          "categorieLabel": { "type": "string", "examples": ["SUV"] },
+          "accroche": { "type": ["string", "null"] },
+          "image": { "$ref": "#/components/schemas/MediaOuNull" },
+          "prixAPartirDe": { "$ref": "#/components/schemas/Prix" }
+        }
+      },
+      "ModelesEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/ModeleResume" } },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "total": { "type": "integer" },
+              "marque": { "$ref": "#/components/schemas/Marque" }
+            }
+          },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Version": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "nom": { "type": "string", "examples": ["1.6 T-GDI BVA GT-Line"] },
+          "prix": { "$ref": "#/components/schemas/Prix" },
+          "carburant": { "$ref": "#/components/schemas/Carburant" },
+          "carburantLabel": { "type": "string", "examples": ["Essence"] },
+          "boite": { "$ref": "#/components/schemas/Boite" },
+          "boiteLabel": { "type": "string", "examples": ["Automatique"] },
+          "motorisation": { "type": ["string", "null"] },
+          "puissanceCh": { "type": ["integer", "null"] },
+          "places": { "type": ["integer", "null"] },
+          "equipements": { "type": "array", "items": { "type": "string" }, "description": "Un élément par équipement" }
+        }
+      },
+      "ModeleFiche": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ModeleResume" },
+          {
+            "type": "object",
+            "properties": {
+              "description": { "type": ["string", "null"] },
+              "marque": { "$ref": "#/components/schemas/Marque" },
+              "galerie": { "type": "array", "items": { "$ref": "#/components/schemas/Media" } },
+              "versions": { "type": "array", "items": { "$ref": "#/components/schemas/Version" }, "description": "Versions actives uniquement, dans l'ordre d'affichage" }
+            }
+          }
+        ]
+      },
+      "ModeleEnvelope": {
+        "type": "object",
+        "properties": {
+          "data": { "$ref": "#/components/schemas/ModeleFiche" },
+          "meta": { "type": "object" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ModeleRow": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "nom": { "type": "string" },
+          "marque": { "type": "string", "description": "Nom de la marque" },
+          "categorie": { "$ref": "#/components/schemas/CategorieVehicule" },
+          "categorieLabel": { "type": "string" },
+          "statut": { "$ref": "#/components/schemas/StatutPublication" },
+          "statutLabel": { "type": "string" },
+          "versions": { "type": "integer", "description": "Nombre de versions (actives ou non)" },
+          "prix": { "$ref": "#/components/schemas/Prix" },
+          "prixLabel": { "type": "string", "examples": ["24 900 000 FCFA", "Prix sur demande"] },
+          "updatedAt": { "type": "string", "examples": ["2026-11-16 14:32:10"] }
+        }
+      },
+      "ModelePage": {
+        "type": "object",
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/ModeleRow" } },
+          "meta": { "$ref": "#/components/schemas/Meta" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

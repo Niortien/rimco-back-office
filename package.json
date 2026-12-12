@@ -1,0 +1,26 @@
+{
+  "name": "rimco-backoffice-assets",
+  "private": true,
+  "description": "Librairies JS du back-office, empaquetées en un fichier local (aucun CDN : la CSP n'autorise que 'self').",
+  "type": "module",
+  "scripts": {
+    "build": "npm run build:vendor && npm run build:swagger && npm run build:fonts && npm run build:css",
+    "build:vendor": "esbuild resources/vendor/tanstack.js --bundle --format=esm --minify --target=es2022 --legal-comments=eof --outfile=public/assets/js/vendor/tanstack.js",
+    "build:swagger": "node resources/scripts/copy-swagger-ui.mjs",
+    "build:fonts": "node resources/scripts/copy-fonts.mjs",
+    "build:css": "tailwindcss -i resources/css/app.css -o public/assets/css/admin.css --minify",
+    "watch:css": "tailwindcss -i resources/css/app.css -o public/assets/css/admin.css --watch"
+  },
+  "dependencies": {
+    "@tanstack/query-core": "5.107.1",
+    "@tanstack/table-core": "9.3.1",
+    "swagger-ui-dist": "5.34.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/outfit": "5.3.0",
+    "@tailwindcss/cli": "4.3.5",
+    "esbuild": "0.28.2",
+    "flyonui": "2.4.1",
+    "tailwindcss": "4.3.5"
+  }
+}

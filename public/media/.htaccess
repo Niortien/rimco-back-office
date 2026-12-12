@@ -1,0 +1,12 @@
+# Images générées par ImageProcessor. Leur nom contient l'empreinte de leur contenu :
+# une image modifiée change d'adresse, donc on peut les garder en cache un an.
+
+<IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=31536000, immutable"
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>
+
+# Sécurité : aucun script ne doit jamais s'exécuter depuis ce dossier
+<FilesMatch "\.(php|phtml|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>

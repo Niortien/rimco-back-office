@@ -1,0 +1,709 @@
+/*
+ * Back-office RIMCO — source des styles (Tailwind CSS v4).
+ * Le fichier généré public/assets/css/admin.css est versionné : `npm run build:css` après toute modification
+ * de ce fichier OU après l'ajout d'une classe Tailwind dans une vue ou un fichier JS.
+ *
+ * Direction artistique : fond chaud papier → sable, cartes « bento » blanc translucide aux coins de 28 px, pilules,
+ * graisses légères, UN SEUL accent (le rouge du logo RIMCO) et le graphite pour l'emphase.
+ */
+
+/* source(none) : pas de détection automatique, seuls les @source ci-dessous sont analysés
+   (vendor/ et public/assets/vendor/ sont donc exclus). */
+@import "tailwindcss" source(none);
+
+/*
+ * FlyonUI (plugin Tailwind v4) : boutons (.btn) et indicateur de chargement (.loading).
+ * Le CSS est 100 % statique : on n'ajoute PAS le JavaScript de FlyonUI (inutile pour ces deux composants).
+ * Un seul thème, « rimco » (clair), défini plus bas ; les thèmes intégrés de FlyonUI sont désactivés.
+ */
+@plugin "flyonui" {
+  themes: false;
+  /* Uniquement ces deux composants : .badge, .alert, .card, .toast… restent ceux du back-office (pas de conflit) */
+  include: button, loading;
+  logs: false;
+}
+
+@source "../../views";
+@source "../../src/Modules/*/views/**/*.php";
+@source "../../public/assets/js/core";
+@source "../../public/assets/js/modules";
+
+/* Variantes FlyonUI gardées disponibles même si aucune vue ne les utilise encore (palette complète des boutons et tailles du chargeur) */
+@source inline("btn-{neutral,secondary,accent,info,success,warning,error,soft,disabled,active,xs,sm,lg,xl}");
+@source inline("loading-{xs,sm,md,lg,xl}");
+
+/*
+ * Police : Outfit (variable, graisses 100 à 900), auto-hébergée. Le fichier .woff2 est copié depuis
+ * node_modules/@fontsource-variable/outfit par `npm run build:fonts` vers public/assets/fonts/.
+ * Seul le sous-ensemble « latin » (français complet) est chargé ; font-display: swap évite le texte invisible.
+ */
+@font-face {
+  font-family: "Outfit Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/outfit-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Thème FlyonUI « rimco » (clair, unique). Les couleurs de la charte deviennent les rôles FlyonUI :
+ *   primary = rouge du logo #E30613 (texte blanc : 4,89:1, AA) · neutral = graphite · info = bleu de focus.
+ * Le rouge profond #7A0309 sert au survol et aux textes rouges sur fond clair (le rouge vif y serait à 4,3:1 seulement).
+ * Rapports de contraste texte/fond (WCAG AA ≥ 4,5:1) vérifiés pour chaque rôle.
+ */
+@plugin "flyonui/theme" {
+  name: "rimco";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: #ffffff;
+  --color-base-200: #f4f0eb;
+  --color-base-300: #e7dfd5;
+  --color-base-content: #15110f;
+
+  --color-primary: #e30613;
+  --color-primary-content: #ffffff;
+  --color-secondary: #475467;
+  --color-secondary-content: #ffffff;
+  --color-accent: #0f766e;
+  --color-accent-content: #ffffff;
+  --color-neutral: #1c232b;
+  --color-neutral-content: #ffffff;
+  --color-info: #1d5fd1;
+  --color-info-content: #ffffff;
+  --color-success: #1f7a3d;
+  --color-success-content: #ffffff;
+  --color-warning: #8f5806;
+  --color-warning-content: #ffffff;
+  --color-error: #c9302c;
+  --color-error-content: #ffffff;
+
+  /* Pilules : boutons et sélecteurs totalement arrondis */
+  --radius-selector: 9999px;
+  --radius-field: 9999px;
+  --radius-box: 1.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  /* Palette RIMCO (logo + site rimco-motors) */
+  --color-primary-deep: #7a0309;
+  --color-graphite: #1c232b;
+  --color-ink: #15110f;
+  --color-paper: #f4f0eb;
+  --color-sand: #e7dfd5;
+  --color-sand-deep: #d8ccbe;
+  --color-slate: #a9b6c0;
+
+  /* Rôles dérivés */
+  --color-bg: #f4f0eb;
+  --color-surface: #ffffff;
+  --color-muted: #57524d;
+  --color-line: #a9b6c0;
+  --color-field-border: #7d8a94;
+  --color-focus: #1d5fd1;
+  --color-success-bg: #e6f4ea;
+  --color-success-ink: #1e5b2f;
+  --color-error-bg: #fdecec;
+  --color-error-ink: #8a1c1c;
+  --color-row-hover: #faf7f3;
+  --color-thumb: #e7dfd5;
+
+  /* Badges de statut (le texte dit toujours le statut : la couleur ne porte jamais l'information seule) */
+  --color-status-nouveau-bg: #fbdadd;
+  --color-status-nouveau-ink: #7a0309;
+  --color-status-contacte-bg: #dce3e8;
+  --color-status-contacte-ink: #1c232b;
+  --color-status-rdv-bg: #cbd5dc;
+  --color-status-rdv-ink: #1c232b;
+  --color-status-perdu-bg: #ddd3c6;
+  --color-status-perdu-ink: #4a4540;
+  --color-status-neutre-bg: #e7dfd5;
+  --color-status-neutre-ink: #3d3935;
+
+  /* Formes et profondeurs : coins de 28 px, ombres très douces */
+  --radius-ui: 1rem;
+  --radius-card: 1.75rem;
+  --shadow-card: 0 14px 40px -18px rgb(21 17 15 / 0.2), 0 2px 8px -2px rgb(21 17 15 / 0.05);
+  --shadow-card-dark: 0 18px 44px -16px rgb(28 35 43 / 0.55);
+  --shadow-glow: 0 10px 22px -10px rgb(122 3 9 / 0.55);
+  --shadow-toast: 0 12px 32px -8px rgb(21 17 15 / 0.28);
+
+  --font-sans: "Outfit Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Mouvement : seulement transform et opacity ; supprimé par « réduire les animations » (voir @layer base) */
+  --animate-toast-in: toast-in 0.2s ease-out;
+  --animate-toast-out: toast-out 0.18s ease-in forwards;
+  --animate-loader-in: loader-in 0.15s ease-out 0.2s forwards;
+  --animate-rise: rise 0.55s cubic-bezier(0.22, 0.8, 0.3, 1) calc(var(--i, 0) * 70ms) both;
+  --animate-fade-in: fade-in 0.5s ease-out calc(var(--i, 0) * 70ms + 350ms) both;
+  --animate-grow-x: grow-x 0.8s cubic-bezier(0.22, 0.8, 0.3, 1) calc(var(--i, 0) * 70ms + 150ms) both;
+  --animate-grow-y: grow-y 0.8s cubic-bezier(0.22, 0.8, 0.3, 1) calc(var(--i, 0) * 70ms + 150ms) both;
+  --animate-sweep: sweep 1s cubic-bezier(0.22, 0.8, 0.3, 1) 0.2s both;
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(-12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Le chargeur n'apparaît qu'après 200 ms : une réponse rapide ne fait pas clignoter l'écran */
+  @keyframes loader-in {
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes toast-out {
+    to {
+      opacity: 0;
+      transform: translateY(-12px);
+    }
+  }
+
+  /* Arrivée d'une carte : légère montée + fondu */
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* Remplissage d'une pastille (horizontal) ou d'une barre (vertical) : mise à l'échelle depuis son bord */
+  @keyframes grow-x {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  @keyframes grow-y {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: none;
+    }
+  }
+
+  /* Arc de jauge : balayage par rotation + fondu (animer la longueur de l'arc ne serait pas « transform / opacity ») */
+  @keyframes sweep {
+    from {
+      opacity: 0;
+      transform: rotate(-90deg);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    background: var(--color-paper);
+  }
+
+  /* Bordures : la couleur de la charte par défaut (au lieu du gris Tailwind) */
+  *,
+  ::after,
+  ::before,
+  ::backdrop {
+    border-color: var(--color-line);
+  }
+
+  body {
+    position: relative;
+    margin: 0;
+    min-height: 100dvh;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /*
+   * Fond de page : dégradé doux papier → sable, un voile ardoise en haut à gauche et un très léger voile rouge
+   * (≈ 8 %) en bas à droite. Calque fixe : le dégradé ne se redessine pas pendant le défilement.
+   */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(60rem 40rem at 100% 100%, rgb(227 6 19 / 0.08), transparent 70%),
+      radial-gradient(50rem 32rem at 0% 0%, rgb(169 182 192 / 0.28), transparent 70%),
+      linear-gradient(135deg, #f4f0eb 0%, #e7dfd5 100%);
+  }
+
+  /* Liens : rouge profond (contraste ≥ 7:1), sans soulignement ; le contexte (tableau, menu) les rend reconnaissables */
+  a {
+    color: var(--color-primary-deep);
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--color-primary);
+  }
+
+  /* Titres : graisse légère, grands contrastes de tailles (le preflight de Tailwind les remet en graisse normale). */
+  h1,
+  h2,
+  h3 {
+    margin: 0 0 0.75rem;
+    font-weight: 300;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+
+  h1 {
+    font-size: 2.25rem;
+
+    @media (width >= 48rem) {
+      font-size: 3rem;
+    }
+  }
+
+  h2 {
+    font-size: 1.375rem;
+  }
+
+  h3 {
+    margin-top: 1.5rem;
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+
+  /* Focus clavier toujours visible (la variable est redéfinie en blanc sur les surfaces sombres) */
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /*
+   * Tailwind v4 : les boutons gardent le curseur par défaut (preflight).
+   * On rétablit la « main » sur tout ce qui est cliquable, et « interdit » si désactivé.
+   */
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  select:not(:disabled),
+  summary,
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"]):not(:disabled),
+  input[type="file"]:not(:disabled)::file-selector-button,
+  label:has(> input:is([type="checkbox"], [type="radio"])) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      scroll-behavior: auto !important;
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+/*
+ * Composants : uniquement ce qui se répète partout (champ, carte, badge, alerte, toast, tableau, menu).
+ * Tout le reste est écrit en classes utilitaires dans les vues et le JavaScript.
+ */
+@layer components {
+  /* ---- Formulaires : champs en pilule (cases de texte longues en grand arrondi) ---- */
+
+  .form {
+    @apply grid gap-4;
+  }
+
+  .field {
+    @apply grid gap-1 text-[0.8125rem] font-medium text-muted;
+
+    & input,
+    & select,
+    & textarea {
+      @apply min-h-11 w-full rounded-full border border-field-border bg-surface/90 px-4 py-2 text-base font-normal text-ink md:min-h-10 md:text-[15px];
+    }
+
+    & textarea {
+      @apply rounded-3xl;
+    }
+
+    & input[type="file"] {
+      @apply file:mr-3 file:rounded-full file:border-0 file:bg-sand file:px-3 file:py-1 file:font-medium file:text-ink;
+    }
+  }
+
+  /* ---- Cartes « bento » : coins de 28 px, sans bordure, blanc translucide, ombre très douce ---- */
+
+  .card {
+    @apply rounded-card bg-surface/75 p-5 shadow-card sm:p-6;
+  }
+
+  /* Carte sombre (graphite) : l'emphase. Le focus y est blanc (le bleu n'y serait qu'à 2,6:1) et les liens y sont blancs. */
+  .card-dark {
+    --color-focus: #ffffff;
+
+    @apply rounded-card bg-graphite p-5 text-white shadow-card-dark sm:p-6;
+
+    & a:not(.btn) {
+      color: #ffffff;
+    }
+  }
+
+  /* Bouton rond (déconnexion, navigation de semaine) : cible de 44 px */
+  .icon-btn {
+    @apply inline-grid size-11 place-items-center rounded-full bg-surface/80 text-ink shadow-card transition-transform hover:text-primary-deep motion-safe:hover:-translate-y-0.5;
+  }
+
+  /* Onglet de navigation : pilule ; l'onglet actif est graphite à texte blanc */
+  .nav-pill {
+    @apply inline-flex min-h-11 items-center rounded-full px-4 text-[0.9375rem] lg:px-3.5 font-normal whitespace-nowrap text-ink hover:bg-surface hover:text-ink aria-[current=page]:bg-graphite aria-[current=page]:text-white;
+  }
+
+  /* ---- Messages ---- */
+
+  .alert {
+    @apply mb-4 rounded-2xl px-5 py-3;
+  }
+
+  .alert--success {
+    @apply bg-success-bg text-success-ink;
+  }
+
+  .alert--error {
+    @apply bg-error-bg text-error-ink;
+  }
+
+  /* ---- Tableau : cellule et entête (tableau serveur et tableau TanStack), séparateurs en pointillés ardoise ---- */
+
+  .th,
+  .td {
+    @apply border-b border-dashed border-slate px-4 py-3.5 text-left whitespace-nowrap;
+  }
+
+  .th {
+    @apply text-[0.8125rem] font-medium text-muted;
+  }
+
+  /* ---- Badges de statut (pilules) ---- */
+
+  .badge {
+    @apply inline-block rounded-full bg-status-neutre-bg px-3 py-0.5 text-[0.8125rem] font-medium text-status-neutre-ink;
+  }
+
+  .badge--nouveau {
+    @apply bg-status-nouveau-bg text-status-nouveau-ink;
+  }
+
+  .badge--contacte {
+    @apply bg-status-contacte-bg text-status-contacte-ink;
+  }
+
+  .badge--rdv_fixe {
+    @apply bg-status-rdv-bg text-status-rdv-ink;
+  }
+
+  .badge--gagne {
+    @apply bg-graphite text-white;
+  }
+
+  .badge--perdu {
+    @apply bg-status-perdu-bg text-status-perdu-ink;
+  }
+
+  /* Statuts de publication du catalogue (le texte dit toujours le statut) */
+  .badge--brouillon {
+    @apply bg-status-contacte-bg text-status-contacte-ink;
+  }
+
+  .badge--publie {
+    @apply bg-success-bg text-success-ink;
+  }
+
+  .badge--archive {
+    @apply bg-status-perdu-bg text-status-perdu-ink;
+  }
+
+  /* ---- Toasts ---- */
+
+  .toast {
+    @apply pointer-events-auto grid w-full animate-toast-in grid-cols-[auto_1fr_auto] items-start gap-3.5 rounded-2xl bg-surface py-3.5 pr-3.5 pl-5 text-base text-ink shadow-toast;
+  }
+
+  .toast--success,
+  .toast--error {
+    @apply ring-1 ring-ink/10;
+  }
+
+  /* Déclaré après .toast : l'animation de sortie remplace celle d'entrée */
+  .toast--leaving {
+    @apply animate-toast-out;
+  }
+
+  .toast__icon {
+    @apply grid size-6 place-items-center rounded-full bg-graphite text-sm font-bold text-white;
+  }
+
+  .toast--success .toast__icon {
+    @apply bg-success-ink;
+  }
+
+  .toast--error .toast__icon {
+    @apply bg-primary;
+  }
+}
+
+/*
+ * Ajustements de FlyonUI et utilitaires propres au back-office. Ils sont dans la couche « utilities » car FlyonUI y déclare
+ * .btn et .loading : dans la couche « components » ils seraient écrasés. Ils restent avant les classes utilitaires des vues.
+ */
+@layer utilities {
+  /* ---- Tableau de bord : échelonnement ; chaque enfant direct reçoit son rang (--i), lu par les animations (70 ms par rang) ---- */
+
+  .stagger > :nth-child(1) {
+    --i: 0;
+  }
+
+  .stagger > :nth-child(2) {
+    --i: 1;
+  }
+
+  .stagger > :nth-child(3) {
+    --i: 2;
+  }
+
+  .stagger > :nth-child(4) {
+    --i: 3;
+  }
+
+  .stagger > :nth-child(5) {
+    --i: 4;
+  }
+
+  .stagger > :nth-child(6) {
+    --i: 5;
+  }
+
+  .stagger > :nth-child(7) {
+    --i: 6;
+  }
+
+  .stagger > :nth-child(8) {
+    --i: 7;
+  }
+
+  /* Rayures diagonales fines en ardoise (pastille « hachurée », légende) : dégradé CSS, aucun style inline */
+  .hatch {
+    background-image: repeating-linear-gradient(135deg, var(--color-slate) 0 1.5px, transparent 1.5px 7px);
+  }
+
+  /* ---- Boutons : le composant .btn vient de FlyonUI ; ici seulement les règles propres au back-office ---- */
+
+  /* Hauteur par défaut : 44 px sur mobile (cible tactile), 40 px sur ordinateur (les tailles xs, sm, lg, xl restent celles de FlyonUI) */
+  .btn:not(.btn-xs, .btn-sm, .btn-lg, .btn-xl) {
+    --size: 2.75rem;
+
+    @media (width >= 48rem) {
+      --size: 2.5rem;
+    }
+  }
+
+  /* Cibles tactiles : les petits boutons gardent 44 px de haut sur mobile */
+  .btn-sm,
+  .btn-xs {
+    @media (width < 48rem) {
+      --size: 2.75rem;
+    }
+  }
+
+  /* Survol de l'action principale : rouge profond de la charte */
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--color-primary-deep);
+    border-color: var(--color-primary-deep);
+  }
+
+  /* Focus clavier toujours visible : l'anneau FlyonUI (30 % de la couleur du bouton) est trop pâle */
+  .btn:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Désactivé : curseur « interdit » (FlyonUI coupait les événements souris, donc le curseur) */
+  .btn:disabled {
+    pointer-events: auto;
+    cursor: not-allowed;
+  }
+
+  /* ---- Chargement : logo RIMCO + balle FlyonUI (voir views/partials/loader.php et core/loader.js) ---- */
+
+  /*
+   * La balle de FlyonUI rebondit grâce à une animation écrite DANS l'image SVG du masque : la règle globale
+   * « prefers-reduced-motion » ne peut pas l'arrêter. On la remplace par la même balle, immobile (reste visible).
+   */
+  @media (prefers-reduced-motion: reduce) {
+    .loading-ball {
+      mask-image: url("data:image/svg+xml,%3Csvg width='24' height='24' viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cellipse cx='12' cy='12' rx='4' ry='4'/%3E%3C/svg%3E");
+    }
+  }
+}
+
+/* ---- Module Contenu : états d'un article et rendu du Markdown (aperçu du back-office) ---- */
+@layer components {
+  /* États calculés d'un article (EtatArticle) ; « brouillon » et « archivé » réutilisent les badges du catalogue */
+  .badge--planifie {
+    @apply bg-status-rdv-bg text-status-rdv-ink;
+  }
+
+  .badge--en_ligne {
+    @apply bg-success-bg text-success-ink;
+  }
+
+  .badge--expire {
+    @apply border border-dashed border-muted bg-transparent text-muted;
+  }
+
+  /* HTML produit par Markdown::toHtml() : h2, h3, p, ul, ol, li, a, strong, em, br */
+  .prose-contenu {
+    @apply text-base leading-relaxed font-normal text-ink;
+
+    & > :first-child {
+      @apply mt-0;
+    }
+
+    & h2 {
+      @apply mt-6 mb-2 text-xl font-normal;
+    }
+
+    & h3 {
+      @apply mt-5 mb-2 text-lg font-medium;
+    }
+
+    & p {
+      @apply my-3;
+    }
+
+    & ul {
+      @apply my-3 list-disc pl-6;
+    }
+
+    & ol {
+      @apply my-3 list-decimal pl-6;
+    }
+
+    & li {
+      @apply my-1;
+    }
+
+    & a {
+      @apply text-primary-deep underline underline-offset-2;
+    }
+
+    & strong {
+      @apply font-semibold;
+    }
+  }
+}
+
+/* ---- Tons de catégorie : une couleur par type, catégorie ou site dans les tableaux ----
+ * Tons chauds et doux accordés au sable et au graphite (jamais le rouge, réservé à l'accent unique).
+ * Chaque ton = un fond clair + une encre foncée (contraste ≥ 7:1, WCAG AAA). Le texte dit toujours la valeur :
+ * la couleur aide à repérer, elle ne porte jamais seule l'information.
+ * Choix des tons : public/assets/js/core/tones.js (tableaux) ; classes écrites en entier, jamais concaténées. */
+@layer components {
+  .tone-terracotta { --tone-bg: #f6dccf; --tone-ink: #6c2d0e; }
+  .tone-ocre { --tone-bg: #f3e5c4; --tone-ink: #634404; }
+  .tone-sauge { --tone-bg: #dfe8d3; --tone-ink: #36491c; }
+  .tone-teal { --tone-bg: #d3ece8; --tone-ink: #0d544e; }
+  .tone-ciel { --tone-bg: #d4eaf3; --tone-ink: #0f4a63; }
+  .tone-indigo { --tone-bg: #dde3f5; --tone-ink: #2b3b80; }
+  .tone-prune { --tone-bg: #e9ddf0; --tone-ink: #502c73; }
+  .tone-cacao { --tone-bg: #ecdfd3; --tone-ink: #57381f; }
+
+  /* Pastille pleine : types et catégories */
+  .badge-tone {
+    background-color: var(--tone-bg);
+    color: var(--tone-ink);
+  }
+
+  /* Étiquette de site : contour + point de couleur (se distingue des pastilles de type posées à côté) */
+  .site-tag {
+    @apply inline-flex items-center gap-1.5 rounded-full border bg-surface/80 px-2.5 py-0.5 text-[0.8125rem] font-medium whitespace-nowrap;
+
+    border-color: color-mix(in srgb, var(--tone-ink, var(--color-muted)) 40%, transparent);
+    color: var(--tone-ink, var(--color-ink));
+
+    &::before {
+      @apply size-2 shrink-0 rounded-full;
+
+      content: '';
+      background-color: var(--tone-ink, var(--color-muted));
+    }
+  }
+}
+
+/* ---- Module Entretien : statuts d'un rendez-vous d'atelier (le texte dit toujours le statut) ---- */
+@layer components {
+  .badge--demande {
+    @apply border border-dashed border-field-border bg-transparent text-ink;
+  }
+
+  .badge--confirme {
+    @apply bg-status-rdv-bg text-status-rdv-ink;
+  }
+
+  .badge--en_atelier {
+    @apply bg-graphite text-white;
+  }
+
+  .badge--termine {
+    @apply bg-success-bg text-success-ink;
+  }
+
+  .badge--restitue {
+    @apply bg-sand text-muted;
+  }
+
+  .badge--annule,
+  .badge--absent {
+    @apply bg-status-perdu-bg text-status-perdu-ink line-through;
+  }
+}

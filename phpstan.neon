@@ -1,0 +1,13 @@
+# Analyse statique : détecte les erreurs de types avant l'exécution.
+parameters:
+    level: 8
+    paths:
+        - src
+        - bin
+        - config
+        - routes
+        - tests
+    excludePaths:
+        # Les gabarits reçoivent leurs variables de View::render() : PHPStan ne peut pas les deviner.
+        - src/Modules/*/views/*
+    tmpDir: .phpstan

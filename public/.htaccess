@@ -1,0 +1,50 @@
+# Apache (XAMPP, hébergement mutualisé). Le dossier public/ doit être la racine du site (DocumentRoot).
+
+Options -Indexes
+ServerSignature Off
+
+# Fichiers cachés (.git, .env, .htaccess…) et sauvegardes : jamais servis, même copiés ici par erreur
+<FilesMatch "^\.|\.(sql|gz|bak|log|ini|env|lock|dist)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # HTTPS obligatoire hors poste de développement (l'application le vérifie aussi : FORCE_HTTPS).
+    # Derrière un proxy/CDN qui termine le HTTPS, remplacer la 1re condition par : RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteCond %{HTTPS} off
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Les fichiers existants (assets, médias) sont servis directement, sans PHP
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# Compression : Brotli si le module est présent (≈ 15 % plus léger que gzip), gzip sinon.
+# Jamais sur les images, polices WOFF2 ou PDF : déjà compressés.
+<IfModule mod_brotli.c>
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+<IfModule !mod_brotli.c>
+    <IfModule mod_deflate.c>
+        # text/javascript : type des .js sur les Apache récents ; application/javascript : versions plus anciennes
+        AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
+    </IfModule>
+</IfModule>
+
+<IfModule mod_headers.c>
+    # CSS, polices et images de l'interface : liens versionnés par asset() (?v=date) → cache long sans risque
+    <FilesMatch "\.(css|woff2|svg|ico|webp|png)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+
+    # JS : les modules importés (core/*.js, vendor/*.js) n'ont pas de ?v= → revalidation à chaque visite
+    # (réponse 304 sans contenu si le fichier n'a pas changé)
+    <FilesMatch "\.js$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>

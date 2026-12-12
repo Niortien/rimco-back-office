@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Dashboard;
+
+use App\Modules\Leads\Lead;
+use App\Modules\Users\User;
+use App\Shared\Enums\StatutLead;
+use DateInterval;
+use DateTimeImmutable;
+
+/**
+ * Prépare les chiffres du tableau de bord pour un utilisateur : tout est filtré par ses sites visibles.
+ */
+final class DashboardService
+{
+    /** Demandes « Nouveau » listées dans la carte « À traiter ». */
+    public const int RECENT_LIMIT = 5;
+
+    /** Largeur (unités SVG) de la rangée de pastilles de progression et de l'entonnoir. */
+    public const float PILLS_WIDTH = 640.0;
+    public const float FUNNEL_WIDTH = 300.0;
+
+    /** Circonférence de la jauge (rayon 78) : voir le gabarit. */
+    public const float GAUGE_CIRCUMFERENCE = 2 * M_PI * 78;
+
+    /** Hauteur maximale d'une barre du diagramme hebdomadaire (unités SVG). */
+    public const float BAR_MAX_HEIGHT = 92.0;
+
+    public function __construct(
+        private readonly DashboardRepository $repository,
+        private readonly DashboardMetrics $metrics,
+    ) {}
+
+    public function build(User $user, ?string $weekParam, ?DateTimeImmutable $now = null): DashboardData
+    {
+        $now ??= new DateTimeImmutable('now');
+        $today = $now->setTime(0, 0);
+        $siteIds = $user->visibleSiteIds();
+
+        // 1. Effectifs par site et par statut : alimentent les pastilles, les grands chiffres, la jauge, l'entonnoir et l'accordéon.
+        $rows = $this->repository->countsBySiteAndStatus($siteIds);
+        $perStatus = array_fill_keys(array_map(static fn(StatutLead $s): string => $s->value, StatutLead::cases()), 0);
+        $perSite = [];
+
+        foreach ($rows as $row) {
+            $perSite[$row['site_id']] ??= ['nom' => $row['site_nom'], 'counts' => $perStatus];
+
+            if ($row['statut'] !== null && isset($perStatus[$row['statut']])) {
+                $perStatus[$row['statut']] += $row['n'];
+                $perSite[$row['site_id']]['counts'][$row['statut']] += $row['n'];
+            }
+        }
+
+        $total = array_sum($perStatus);
+        $nouveau = $perStatus[StatutLead::Nouveau->value];
+        $gagne = $perStatus[StatutLead::Gagne->value];
+
+        // Pastilles de progression : une par statut, largeur proportionnelle à sa part.
+        $shares = $this->metrics->shares($perStatus);
+        $layout = $this->metrics->pillLayout(array_values($shares), self::PILLS_WIDTH, 8.0, 64.0);
+        $statusRows = [];
+
+        foreach (StatutLead::cases() as $index => $statut) {
+            $statusRows[] = [
+                'statut' => $statut,
+                'label' => $statut->label(),
+                'count' => $perStatus[$statut->value],
+                'share' => $shares[$statut->value],
+                'x' => $layout[$index]['x'],
+                'width' => $layout[$index]['width'],
+            ];
+        }
+
+        // Entonnoir : Nouveau → Contacté → Rendez-vous fixé → Gagné (parts calculées entre ces quatre étapes).
+        $funnelStatuts = [StatutLead::Nouveau, StatutLead::Contacte, StatutLead::RdvFixe, StatutLead::Gagne];
+        $funnelCounts = [];
+
+        foreach ($funnelStatuts as $statut) {
+            $funnelCounts[$statut->value] = $perStatus[$statut->value];
+        }
+
+        $funnelShares = $this->metrics->shares($funnelCounts);
+        $funnelLayout = $this->metrics->pillLayout(array_values($funnelShares), self::FUNNEL_WIDTH, 4.0, 40.0);
+        $funnel = [];
+
+        foreach ($funnelStatuts as $index => $statut) {
+            $funnel[] = [
+                'label' => $statut->label(),
+                'count' => $funnelCounts[$statut->value],
+                'share' => $funnelShares[$statut->value],
+                'x' => $funnelLayout[$index]['x'],
+                'width' => $funnelLayout[$index]['width'],
+            ];
+        }
+
+        // Accordéon « Par site ».
+        $sites = [];
+
+        foreach ($perSite as $id => $site) {
+            $statuts = [];
+
+            foreach (StatutLead::cases() as $statut) {
+                $statuts[] = ['label' => $statut->label(), 'count' => $site['counts'][$statut->value]];
+            }
+
+            $sites[] = ['id' => $id, 'nom' => $site['nom'], 'total' => array_sum($site['counts']), 'statuts' => $statuts];
+        }
+
+        // 2. Demandes reçues les 7 derniers jours.
+        $days = $this->metrics->lastSevenDays($today);
+        $daily = $this->repository->dailyCounts($siteIds, $days[0], $today->add(new DateInterval('P1D'))->format('Y-m-d'));
+        $weekCounts = $this->metrics->countsForDays($days, $daily);
+        $heights = $this->metrics->barHeights($weekCounts, self::BAR_MAX_HEIGHT, 8.0);
+        $week = [];
+
+        foreach ($days as $index => $day) {
+            $date = new DateTimeImmutable($day);
+            $week[] = [
+                'date' => $day,
+                'initial' => $this->metrics->dayInitial($date),
+                'name' => $this->metrics->dayName($date),
+                'count' => $weekCounts[$index],
+                'height' => $heights[$index],
+                'today' => $index === count($days) - 1,
+            ];
+        }
+
+        // 3. Demandes « Nouveau » les plus récentes.
+        $recent = $this->repository->recentNew($siteIds, self::RECENT_LIMIT);
+        $recentTimes = array_map(
+            fn(Lead $lead): string => $this->metrics->relativeTime(new DateTimeImmutable($lead->createdAt), $now),
+            $recent,
+        );
+
+        // 4. Calendrier de la semaine demandée.
+        $monday = $this->metrics->weekStart($weekParam, $today);
+        $currentMonday = $this->metrics->mondayOf($today);
+        $weekDays = $this->metrics->weekDays($monday);
+        $agenda = $this->repository->agenda($siteIds, $monday->format('Y-m-d'), $weekDays[6]->format('Y-m-d'));
+        $calendar = [];
+
+        foreach ($weekDays as $date) {
+            $key = $date->format('Y-m-d');
+            $calendar[] = [
+                'date' => $key,
+                'name' => $this->metrics->dayName($date),
+                'number' => (int) $date->format('j'),
+                'today' => $key === $today->format('Y-m-d'),
+                'leads' => array_values(array_filter($agenda, static fn(Lead $lead): bool => $lead->dateSouhaitee === $key)),
+            ];
+        }
+
+        $conversion = $this->metrics->conversionRate($gagne, $total);
+
+        return new DashboardData(
+            firstName: $this->metrics->firstName($user->nom),
+            userName: $user->nom,
+            initials: $this->metrics->initials($user->nom),
+            roleLabel: $user->role->label(),
+            siteCount: count($sites),
+            total: $total,
+            nouveau: $nouveau,
+            gagne: $gagne,
+            statusRows: $statusRows,
+            weekTotal: array_sum($weekCounts),
+            week: $week,
+            conversion: $conversion,
+            gaugeCircumference: self::GAUGE_CIRCUMFERENCE,
+            gaugeArc: $this->metrics->gaugeArc($conversion, self::GAUGE_CIRCUMFERENCE),
+            funnel: $funnel,
+            recentNew: $recent,
+            recentTimes: $recentTimes,
+            sites: $sites,
+            mediaCount: $this->repository->mediaCount($siteIds),
+            weekLabel: $this->metrics->weekLabel($monday),
+            weekParam: $monday->format('Y-m-d'),
+            previousWeekParam: $this->metrics->shiftWeek($monday, -1)->format('Y-m-d'),
+            nextWeekParam: $this->metrics->shiftWeek($monday, 1)->format('Y-m-d'),
+            isCurrentWeek: $monday->format('Y-m-d') === $currentMonday->format('Y-m-d'),
+            calendar: $calendar,
+            calendarCount: count($agenda),
+        );
+    }
+}

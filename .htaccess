@@ -1,0 +1,3 @@
+# Filet de sécurité : la racine web doit être public/. Si le serveur est mal configuré et pointe ici,
+# rien n'est servi (ni .env, ni le code, ni les journaux) au lieu de tout exposer.
+Require all denied
