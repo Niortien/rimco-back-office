@@ -6,6 +6,10 @@ declare(strict_types=1);
  * Commandes d'administration (à lancer depuis la racine du projet) :
  *
  *   php bin/console.php migrate
+ *   php bin/console.php migrate:rollback
+ *       → annule la dernière migration avec son fichier .down.sql ; en production, ajouter --confirmer
+ *   php bin/console.php key:generate
+ *       → affiche une nouvelle APP_KEY à copier dans .env (n'écrit rien)
  *   php bin/console.php site:create <code> <nom> <domaine>
  *   php bin/console.php site:rotate-key <code>
  *   php bin/console.php user:create <email> <nom> <ADMIN|MANAGER|COMMERCIAL> [code-site,code-site]
@@ -31,6 +35,7 @@ declare(strict_types=1);
  */
 
 use App\Core\Application;
+use App\Core\Crypto;
 use App\Core\Database;
 use App\Core\DatabaseBackup;
 use App\Core\Env;
@@ -65,6 +70,20 @@ try {
         case 'migrate':
             $done = $app->get(Migrator::class)->migrate();
             $out($done === [] ? 'Base déjà à jour.' : 'Migrations appliquées : ' . implode(', ', $done));
+            break;
+
+        case 'migrate:rollback':
+            if ($app->config('app.env') === 'production' && !in_array('--confirmer', $args, true)) {
+                throw new RuntimeException('Refusé en production sans --confirmer : faire d\'abord une sauvegarde (db:backup).');
+            }
+
+            $undone = $app->get(Migrator::class)->rollback();
+            $out($undone === null ? 'Aucune migration à annuler.' : 'Migration annulée : ' . $undone);
+            break;
+
+        case 'key:generate':
+            $out('APP_KEY=' . Crypto::generateKey());
+            $out('Copier cette ligne dans .env. Ne jamais la changer ensuite : les secrets déjà chiffrés deviendraient illisibles.');
             break;
 
         case 'db:backup':
@@ -195,7 +214,7 @@ try {
             break;
 
         default:
-            $out('Commandes : migrate | site:create <code> <nom> <domaine> | site:rotate-key <code> '
+            $out('Commandes : migrate | migrate:rollback | key:generate | site:create <code> <nom> <domaine> | site:rotate-key <code> '
                 . '| user:create <email> <nom> <ADMIN|MANAGER|COMMERCIAL> [sites] | user:password <email> '
                 . '| demo:seed | demo:purge | catalogue:seed | contenu:seed | entretien:seed '
                 . '| db:backup | db:restore <fichier> <base-cible> | db:test-setup');

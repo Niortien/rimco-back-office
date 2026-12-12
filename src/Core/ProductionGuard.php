@@ -42,6 +42,10 @@ final class ProductionGuard
             $problems[] = 'DB_PASSWORD doit faire au moins 16 caractères en production.';
         }
 
+        if (Crypto::parseKey((string) ($app['key'] ?? '')) === null) {
+            $problems[] = 'APP_KEY doit être définie en production (générer avec « php bin/console.php key:generate »).';
+        }
+
         return $problems;
     }
 

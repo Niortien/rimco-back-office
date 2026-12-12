@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 final class SecurityHardeningTest extends TestCase
 {
     private const array SAFE_DB = ['username' => 'rimco_app', 'password' => 'une-phrase-de-passe-longue'];
-    private const array SAFE_APP = ['env' => 'production', 'debug' => false, 'url' => 'https://bo.rimco-motors.com'];
+    private const array SAFE_APP = ['env' => 'production', 'debug' => false, 'url' => 'https://bo.rimco-motors.com', 'key' => 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='];
 
     #[Test]
     public function uneConfigurationDeProductionSaineEstAcceptee(): void
@@ -29,14 +29,24 @@ final class SecurityHardeningTest extends TestCase
     }
 
     #[Test]
-    public function laProductionRefuseDebugHttpRootEtMotDePasseFaible(): void
+    public function laProductionRefuseDebugHttpRootMotDePasseFaibleEtCleAbsente(): void
     {
         $problems = ProductionGuard::problems(
             ['env' => 'production', 'debug' => true, 'url' => 'http://bo.rimco-motors.com'],
             ['username' => 'root', 'password' => ''],
         );
 
-        self::assertCount(4, $problems);
+        self::assertCount(5, $problems);
+        self::assertStringContainsString('APP_KEY', $problems[4]);
+    }
+
+    #[Test]
+    public function laProductionRefuseUneAppKeyMalFormee(): void
+    {
+        $problems = ProductionGuard::problems([...self::SAFE_APP, 'key' => 'base64:trop-court'], self::SAFE_DB);
+
+        self::assertCount(1, $problems);
+        self::assertStringContainsString('APP_KEY', $problems[0]);
     }
 
     #[Test]

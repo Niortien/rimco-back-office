@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Application;
+use App\Core\Crypto;
 use App\Core\Database;
 use App\Core\DatabaseBackup;
 use App\Core\Env;
@@ -33,6 +34,8 @@ return [
         'username' => (string) $app->config('database.username'),
         'password' => (string) $app->config('database.password'),
     ]),
+
+    Crypto::class => static fn(Application $app): Crypto => new Crypto((string) $app->config('app.key')),
 
     View::class => static fn(Application $app): View => new View($app->basePath),
 

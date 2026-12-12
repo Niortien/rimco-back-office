@@ -10,6 +10,7 @@
         "ext-gd": "*",
         "ext-json": "*",
         "ext-mbstring": "*",
+        "ext-openssl": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*"
     },
@@ -37,6 +38,11 @@
         "lint": "php-cs-fixer check --diff",
         "fix": "php-cs-fixer fix",
         "migrate": "@php bin/console.php migrate",
+        "start": [
+            "Composer\\Config::disableProcessTimeout",
+            "@migrate",
+            "@php -S 127.0.0.1:8080 -t public public/index.php"
+        ],
         "check": [
             "@lint",
             "@analyse",

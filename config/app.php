@@ -10,6 +10,8 @@ return [
     'debug' => Env::bool('APP_DEBUG', false),
     'url' => rtrim((string) Env::get('APP_URL', 'http://127.0.0.1:8080'), '/'),
     'timezone' => Env::get('APP_TIMEZONE', 'Africa/Abidjan'),
+    // Clé de chiffrement des secrets stockés en base (secret MFA, paramètres d'intégration) : « base64: » + 32 octets.
+    'key' => (string) Env::get('APP_KEY', ''),
     // Redirige HTTP vers HTTPS (et refuse les écritures en clair). Activé par défaut hors environnement « local ».
     'force_https' => Env::bool('FORCE_HTTPS', Env::get('APP_ENV', 'production') !== 'local'),
 
